@@ -12,3 +12,11 @@ graphify-out/
 # !graphify-out/cache/
 # graphify-out/cache/*
 # !graphify-out/cache/semantic*/
+
+# Android dan Gradle
+.gradle/
+build/
+.kotlin/
+local.properties
+*.jks
+*.keystore

@@ -1,3 +1,103 @@
+# Jentera Android
+
+Aplikasi HP untuk [Jentera](https://github.com/Alphanusa/PUBLIC_Jentera_BE): memantau sesi, server, dan tugas AI, menjawab permintaan izin, menerima notifikasi, mengambil alih terminal, dan menghentikan semua AI. Ditulis dengan Kotlin dan Jetpack Compose, untuk Android 8.0 ke atas.
+
+Aplikasi ini selalu tersambung ke server Jentera, jadi tidak ada mode lokal. Satu server Jentera dengan satu akun disebut **workspace**. Beberapa workspace bisa dipasang sekaligus, dan datanya tidak pernah dicampur.
+
+Hal berikut dilakukan lewat Jentera di komputer: menambah atau mengubah server dan akun AI, mengatur aplikasi AI yang tersambung, mengirim file, dan mengubah pengaturan konfirmasi sudo.
+
+## Menyambungkan ke Jentera
+
+1. Isi alamat Jentera, yaitu nilai `PUBLIC_URL` di backend. Alamatnya harus `https` dengan sertifikat yang dipercaya Android. `http` hanya diterima untuk alamat di jaringan sendiri, misalnya `http://192.168.1.10:8080`, dan hanya cocok untuk percobaan.
+2. Login di browser yang terbuka. Setelah itu browser kembali ke aplikasi lewat `jentera://auth`.
+3. Izinkan notifikasi saat ditanya.
+
+Izin tiap akun tetap diatur di penyedia login dan diperiksa backend. Layar aplikasi hanya menyembunyikan tombol yang tidak bisa dipakai.
+
+## Notifikasi
+
+Notifikasi memakai Web Push standar dengan kunci VAPID milik backend. Tidak ada project Firebase dan tidak ada `google-services.json` yang perlu diisi.
+
+| HP | Jalur notifikasi |
+|---|---|
+| Dengan Google Play services | Aplikasi mendaftar langsung ke layanan push Google |
+| Tanpa Google Play services | Aplikasi UnifiedPush yang terpasang, misalnya ntfy |
+| Tanpa keduanya | Tidak ada notifikasi. Permintaan izin tetap muncul saat aplikasi dibuka |
+
+Backend harus bisa membuka koneksi keluar ke `fcm.googleapis.com` atau ke server UnifiedPush itu. Isi notifikasi terenkripsi sampai ke HP dan tidak pernah memuat command.
+
+## Membangun
+
+Butuh JDK 17 atau lebih baru dan Android SDK dengan platform 37.1. Gradle mengunduh sisanya.
+
+```bash
+./gradlew :core:test           # tes lapisan koneksi, tanpa HP
+./gradlew :app:installDebug    # pasang ke HP atau emulator yang tersambung
+./gradlew :app:assembleRelease # app/build/outputs/apk/release/app-release.apk
+```
+
+### Menandatangani rilis
+
+Tanpa pengaturan, APK rilis ditandatangani dengan kunci debug di laptop yang membangunnya. Itu cukup untuk mencoba. Untuk dibagikan, buat satu kunci, simpan di luar repo, dan buat cadangannya. Android menolak pembaruan yang kuncinya berbeda.
+
+```bash
+keytool -genkeypair -v -keystore ~/jentera.jks -alias jentera -keyalg RSA -keysize 4096 -validity 10000
+```
+
+Lalu isi `~/.gradle/gradle.properties`, bukan file di repo ini:
+
+```properties
+jentera.keystore=/home/kamu/jentera.jks
+jentera.keystore.password=...
+jentera.key.alias=jentera
+```
+
+## Mencoba dengan backend tiruan
+
+Di repo backend, jalankan backend beserta penyedia login dan server SSH tiruannya:
+
+```bash
+PUBLIC_URL=http://localhost:8080 make mock
+```
+
+Teruskan port-nya ke HP atau emulator, lalu isi alamat `http://localhost:8080` di aplikasi:
+
+```bash
+adb reverse tcp:8080 tcp:8080
+adb reverse tcp:9400 tcp:9400
+```
+
+Notifikasi butuh langganan push yang alamatnya bisa dibuka backend, jadi emulator tanpa Google Play services memerlukan aplikasi UnifiedPush.
+
+## Susunan kode
+
+| Path | Isi |
+|---|---|
+| `core/` | Kotlin biasa tanpa Android: API, login, WebSocket, protokol terminal, dan tesnya |
+| `app/.../AppModel.kt` | Workspace yang dibuka, navigasi, dan login |
+| `app/.../Store.kt` | Penyimpanan terenkripsi |
+| `app/.../Push.kt` | Pendaftaran dan tampilan notifikasi |
+| `app/.../SessionTerminal.kt` | Terminal dan baris tombolnya |
+| `app/.../*Screen*.kt` | Satu file untuk tiap kelompok layar |
+| `app/.../Theme.kt`, `Components.kt`, `Labels.kt` | Token desain, komponen, dan istilah yang sama dengan web |
+
+Bentuk data di `core/.../Model.kt` mengikuti `api/openapi.yaml`, dan `TerminalLink.kt` mengikuti `docs/websocket.md`, keduanya di repo backend.
+
+## Keamanan
+
+- Login memakai PKCE di browser sistem. Aplikasi tidak pernah melihat password.
+- Token disimpan terenkripsi dengan kunci di Android Keystore, dan tidak ikut backup.
+- Notifikasi hanya membuka permintaannya. Mengizinkan selalu lewat layar yang menampilkan command lengkap.
+- Layar izin menolak sentuhan saat tertutup jendela aplikasi lain.
+- Karakter tersembunyi di command dan audit ditulis sebagai kode.
+- Link dari isi terminal tidak bisa dibuka.
+
+## Lisensi pihak ketiga
+
+Terminal memakai [termlib](https://github.com/connectbot/termlib) dari ConnectBot (Apache 2.0), yang memuat libvterm (MIT). Notifikasi memakai pustaka UnifiedPush (Apache 2.0). Font Plus Jakarta Sans dan Kode Mono memakai SIL Open Font License 1.1. Teks lengkapnya ada di `app/src/main/res/raw/licenses.txt` dan di Pengaturan, Lisensi.
+
+---
+
 # Vibe Code Starter Pack
 
 Folder `.claude/` siap pakai untuk Claude Code. Isinya membuat Claude:
