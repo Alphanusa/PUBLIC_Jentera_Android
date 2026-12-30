@@ -31,8 +31,7 @@ fun pushKinds() = mapOf(
 )
 
 const val EXTRA_WORKSPACE = "workspace"
-const val EXTRA_KIND = "kind"
-const val EXTRA_ID = "id"
+const val EXTRA_PATH = "path"
 
 /**
  * Notifications are standard Web Push. The app itself registers at Google's push service with the
@@ -111,7 +110,7 @@ fun createChannels(context: Context) {
     context.getSystemService(NotificationManager::class.java).createNotificationChannels(channels)
 }
 
-/** Shows a notification that opens its request or session. It never approves anything by itself. */
+/** Shows a notification that opens what it is about. It never approves anything by itself. */
 fun notify(context: Context, workspace: Workspace, message: PushMessage) {
     // A phone whose clock is ahead still shows the notification, only without a time limit.
     val left = message.expiresAt?.let { it - Clock.System.now() }?.takeIf { it.isPositive() }
@@ -120,8 +119,7 @@ fun notify(context: Context, workspace: Workspace, message: PushMessage) {
         // Makes each intent its own, so one notification does not open the request of another.
         .setAction(tag)
         .putExtra(EXTRA_WORKSPACE, workspace.id)
-        .putExtra(EXTRA_KIND, message.type)
-        .putExtra(EXTRA_ID, message.id)
+        .putExtra(EXTRA_PATH, message.path)
     val notification = NotificationCompat.Builder(context, message.type.takeIf { it in pushKinds() } ?: "approval")
         .setSmallIcon(R.drawable.ic_hub)
         .setContentTitle(message.title)

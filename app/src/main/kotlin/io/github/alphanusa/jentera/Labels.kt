@@ -1,9 +1,14 @@
 package io.github.alphanusa.jentera
 
+import io.github.alphanusa.jentera.core.AiAccount
+import io.github.alphanusa.jentera.core.AiAccountServer
+import io.github.alphanusa.jentera.core.AiRun
 import io.github.alphanusa.jentera.core.Approval
 import io.github.alphanusa.jentera.core.Me
 import io.github.alphanusa.jentera.core.Server
 import io.github.alphanusa.jentera.core.Session
+import io.github.alphanusa.jentera.core.Task
+import io.github.alphanusa.jentera.core.TaskList
 import java.time.format.DateTimeFormatter
 
 // The same words as the web app, in src/lib/labels.ts of PUBLIC_Jentera_FE.
@@ -27,11 +32,86 @@ fun reason(server: Server): String? = when (server.statusReason) {
     else -> server.statusReason
 }
 
+/** What its agent is doing, when it has one that still runs. */
 fun look(session: Session) = when (session.status) {
-    "running" -> Look("Berjalan", Tone.SUCCESS, R.drawable.ic_play_arrow)
+    "running" -> session.agent?.let(::look) ?: Look("Berjalan", Tone.SUCCESS, R.drawable.ic_play_arrow)
     "disconnected" -> Look("Terputus", Tone.DANGER, R.drawable.ic_link_off)
     "ended" -> Look("Selesai", Tone.INFO, R.drawable.ic_check)
     else -> Look(session.status, Tone.NEUTRAL, R.drawable.ic_info)
+}
+
+fun provider(id: String) = when (id) {
+    "codex" -> "Codex"
+    "claude" -> "Claude Code"
+    else -> id
+}
+
+/** One provider can have several accounts, so the label is always there. */
+fun name(account: AiAccount) = "${provider(account.provider)}, ${account.label}${account.machine?.let { " di ${it.name}" }.orEmpty()}"
+
+private fun look(run: AiRun) = when (run.state) {
+    "starting" -> Look("Memulai", Tone.NEUTRAL, R.drawable.ic_hourglass_top)
+    "working" -> Look("Bekerja", Tone.SUCCESS, R.drawable.ic_play_arrow)
+    "waiting_input" -> Look("Menunggu kamu", Tone.WARNING, R.drawable.ic_front_hand)
+    "idle" -> Look("Menunggu perintah", Tone.NEUTRAL, R.drawable.ic_pause)
+    "logged_out" -> Look("Akun logout", Tone.WARNING, R.drawable.ic_logout)
+    "limited" -> Look("Kena limit", Tone.WARNING, R.drawable.ic_schedule)
+    "finished" -> Look("Selesai", Tone.INFO, R.drawable.ic_check)
+    "failed" -> Look("Gagal", Tone.DANGER, R.drawable.ic_error)
+    else -> Look("Tidak pasti", Tone.NEUTRAL, R.drawable.ic_info)
+}
+
+fun look(login: AiAccountServer) = when (login.status) {
+    "logged_in" -> Look("Sudah login", Tone.SUCCESS, R.drawable.ic_check_circle)
+    "other_account" -> Look("Akun tidak cocok", Tone.WARNING, R.drawable.ic_warning)
+    "logged_out" -> Look("Belum login", Tone.WARNING, R.drawable.ic_logout)
+    "expired" -> Look("Login habis", Tone.WARNING, R.drawable.ic_schedule)
+    "cli_missing" -> Look("CLI belum ada", Tone.NEUTRAL, R.drawable.ic_info)
+    "disconnected" -> Look("Server terputus", Tone.DANGER, R.drawable.ic_link_off)
+    else -> Look("Belum dicek", Tone.NEUTRAL, R.drawable.ic_info)
+}
+
+fun look(list: TaskList) = when (list.status) {
+    "active" -> Look("Berjalan", Tone.SUCCESS, R.drawable.ic_play_arrow)
+    "paused" -> Look("Dijeda", Tone.WARNING, R.drawable.ic_pause)
+    "done" -> Look("Selesai", Tone.INFO, R.drawable.ic_check)
+    "cancelled" -> Look("Dibatalkan", Tone.NEUTRAL, R.drawable.ic_close)
+    else -> Look(list.status, Tone.NEUTRAL, R.drawable.ic_info)
+}
+
+fun look(task: Task) = when (task.status) {
+    "queued" -> Look("Antre", Tone.NEUTRAL, R.drawable.ic_schedule)
+    "running" -> Look("Dikerjakan", Tone.SUCCESS, R.drawable.ic_play_arrow)
+    "waiting_input" -> Look("Menunggu kamu", Tone.WARNING, R.drawable.ic_front_hand)
+    "waiting_login" -> Look("Menunggu login", Tone.WARNING, R.drawable.ic_pause)
+    "checking" -> Look("Diperiksa", Tone.INFO, R.drawable.ic_hourglass_top)
+    "review" -> Look("Menunggu pemeriksaan", Tone.WARNING, R.drawable.ic_visibility)
+    "done" -> Look("Selesai", Tone.INFO, R.drawable.ic_check)
+    "failed" -> Look("Gagal", Tone.DANGER, R.drawable.ic_error)
+    "cancelled" -> Look("Dibatalkan", Tone.NEUTRAL, R.drawable.ic_close)
+    else -> Look(task.status, Tone.NEUTRAL, R.drawable.ic_info)
+}
+
+/** Why a queued task has not started. */
+fun waitingFor(task: Task, list: TaskList?): String? = when (task.waitingFor) {
+    null -> null
+    "tasks" -> list?.tasks.orEmpty().filter { it.id in task.dependsOn && it.status != "done" }.joinToString { it.title }
+        .let { if (it.isEmpty()) "Menunggu tugas lain selesai" else "Menunggu $it selesai" }
+    "account" -> "Akun AI-nya sedang penuh"
+    "parallel" -> "Menunggu giliran"
+    "server" -> "Server terputus"
+    "paused" -> "Daftar tugas dijeda"
+    "stopped" -> "AI sedang dihentikan"
+    "access" -> "Izin aplikasi AI berubah, jadi tugas ini tidak boleh jalan"
+    else -> task.waitingFor
+}
+
+/** One line under the title: why it waits, what went wrong, or what came out of it. */
+fun detail(task: Task, list: TaskList): String = when {
+    task.status == "queued" && task.waitingFor != null -> waitingFor(task, list).orEmpty()
+    task.status == "waiting_login" -> "Dijeda karena akun AI-nya logout di ${task.server.name}"
+    task.error != null -> task.error!!
+    else -> listOf(task.summary, task.criteria, task.instructions).firstOrNull { it.isNotEmpty() }.orEmpty()
 }
 
 fun endedReason(session: Session): String = when (session.endedReason) {
@@ -82,10 +162,13 @@ val auditActions = mapOf(
     "server.enrollment_use" to "Link instalasi dipakai",
     "server.connect" to "Menghubungkan server",
     "server.host_key_changed" to "Identitas server berubah",
-    "server.pair" to "Memasangkan PC",
+    "server.agent_key" to "Mendaftarkan kunci komputer",
+    "server.ai_accounts" to "Mengatur akun AI di server",
+    "server.ai_install" to "Memasang Codex atau Claude Code",
     "session.create" to "Membuka terminal",
     "session.control_take" to "Mengambil alih terminal",
     "session.control_release" to "Melepas kendali terminal",
+    "session.handover" to "Menyerahkan terminal ke AI",
     "session.interrupt" to "Mengirim Ctrl+C",
     "session.terminate" to "Mengakhiri terminal",
     "session.end" to "Terminal berakhir",
@@ -108,6 +191,32 @@ val auditActions = mapOf(
     "file.delete" to "Menghapus file",
     "recording.read" to "Membuka rekaman",
     "recording.delete" to "Menghapus rekaman",
+    "connection.create" to "Menyambungkan aplikasi AI",
+    "connection.update" to "Mengubah izin aplikasi AI",
+    "connection.revoke" to "Memutus aplikasi AI",
+    "connection.token_reuse" to "Token lama dipakai lagi, koneksi diputus",
+    "access.request" to "AI meminta akses",
+    "access.approve" to "Memberi akses ke AI",
+    "access.deny" to "Menolak akses AI",
+    "chat.register" to "Chat mendaftar",
+    "command.run" to "Menjalankan command lewat AI",
+    "task_list.create" to "Membuat daftar tugas",
+    "task_list.update" to "Mengubah daftar tugas",
+    "task_list.pause" to "Menjeda daftar tugas",
+    "task_list.resume" to "Melanjutkan daftar tugas",
+    "task_list.cancel" to "Membatalkan daftar tugas",
+    "task.review" to "Memeriksa hasil tugas",
+    "task.retry" to "Mengulang tugas",
+    "task.cancel" to "Membatalkan tugas",
+    "agent.start" to "Memulai Codex atau Claude Code",
+    "ai_account.create" to "Menambah akun AI",
+    "ai_account.update" to "Mengubah akun AI",
+    "ai_account.delete" to "Menghapus akun AI",
+    "ai_account.login_start" to "Memulai login akun AI",
+    "ai_account.login" to "Login akun AI",
+    "ai_account.logout" to "Logout akun AI",
+    "ai_account.key_install" to "Memasang API key",
+    "ai_account.key_remove" to "Menghapus API key",
 )
 
 /** What a file that the server checks is for. */

@@ -72,6 +72,8 @@ private fun Inside(model: AppModel, connected: Connected, route: Route) {
     when (route) {
         is Route.ApprovalDetail -> ApprovalScreen(model, connected, state, route.id)
         is Route.SessionDetail -> key(route.id) { SessionScreen(model, connected, state, route.id) }
+        is Route.TaskDetail -> TaskScreen(model, connected, state, route.id)
+        is Route.AiLogin -> AiLoginScreen(model, connected, state, route.accountId, route.serverId)
         Route.Licenses -> LicensesScreen(model)
         else -> Column(Modifier.fillMaxSize()) {
             TopBar(model, connected, state)
@@ -79,10 +81,15 @@ private fun Inside(model: AppModel, connected: Connected, route: Route) {
                 when (route) {
                     Route.Tab.DASHBOARD -> DashboardScreen(model, connected, state)
                     Route.Tab.SESSIONS -> SessionsScreen(model, connected, state)
-                    Route.Tab.SERVERS -> ServersScreen(model, connected, state)
-                    Route.Tab.AUDIT -> AuditScreen(model, connected, state)
-                    Route.Tab.SETTINGS -> SettingsScreen(model, connected, state)
-                    Route.Approvals -> ApprovalsScreen(model, connected, state)
+                    Route.Tab.TASKS -> TasksScreen(model, connected, state)
+                    Route.Tab.PROJECTS -> ProjectsScreen(model, connected, state)
+                    Route.Tab.MORE -> MoreScreen(model, connected, state)
+                    Route.Menu.SERVERS -> ServersScreen(model, connected, state)
+                    Route.Menu.ACCOUNTS -> AiAccountsScreen(model, connected, state)
+                    Route.Menu.APPROVALS -> ApprovalsScreen(model, connected, state)
+                    Route.Menu.AUDIT -> AuditScreen(model, connected, state)
+                    Route.Menu.SETTINGS -> SettingsScreen(model, connected, state)
+                    is Route.ProjectDetail -> ProjectScreen(model, connected, state, route.id)
                     is Route.ServerDetail -> ServerScreen(model, connected, state, route.id)
                     else -> Unit
                 }
@@ -184,10 +191,10 @@ private fun TopBar(model: AppModel, connected: Connected, state: LiveState) = Ro
         Text(connected.workspace.name, Modifier.weight(1f, fill = false), style = Type.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Glyph(R.drawable.ic_keyboard_arrow_down, tint = palette.textSecondary)
     }
-    val waiting = pending(connected, state).size
+    val waiting = waiting(connected, state)
     if (rememberLost(connected)) Badge("Terputus", Tone.WARNING)
     else if (state.emergency.stopped) Badge("AI dihentikan", Tone.DANGER)
-    else if (waiting > 0) Box(Modifier.clickable(role = Role.Button) { model.open(Route.Approvals) }.padding(vertical = 12.dp)) {
+    else if (waiting > 0) Box(Modifier.clickable(role = Role.Button) { model.open(Route.Menu.APPROVALS) }.padding(vertical = 12.dp)) {
         Badge("$waiting izin menunggu", Tone.WARNING)
     }
     if (choosing) WorkspaceSheet(model, waiting) { choosing = false }
@@ -213,12 +220,31 @@ private fun WorkspaceSheet(model: AppModel, waiting: Int, onClose: () -> Unit) =
 fun hostOf(workspace: Workspace) = workspace.address.removePrefix("https://").trimEnd('/')
 
 @Composable
+private fun MoreScreen(model: AppModel, connected: Connected, state: LiveState) = Page(model, connected, state) {
+    PageHead("Lainnya", "Di workspace ${connected.workspace.name}")
+    val waiting = waiting(connected, state)
+    Panel {
+        for (menu in Route.Menu.entries) Row(
+            Modifier.fillMaxWidth().clickable(role = Role.Button) { model.open(menu) }.heightIn(min = 48.dp),
+            Arrangement.spacedBy(12.dp),
+            Alignment.CenterVertically,
+        ) {
+            Glyph(menu.icon, 20.dp, palette.textSecondary)
+            Text(menu.label, Modifier.weight(1f), style = Type.bodyMedium)
+            if (menu == Route.Menu.APPROVALS && waiting > 0) Badge("$waiting menunggu", Tone.WARNING)
+            Glyph(R.drawable.ic_chevron_right, tint = palette.textSecondary)
+        }
+    }
+}
+
+@Composable
 private fun BottomBar(model: AppModel, route: Route) = Row(
     Modifier.fillMaxWidth().background(palette.surface).border(1.dp, palette.border).navigationBarsPadding().height(64.dp),
 ) {
     val tab = when (route) {
         is Route.Tab -> route
-        is Route.ServerDetail -> Route.Tab.SERVERS
+        is Route.ProjectDetail -> Route.Tab.PROJECTS
+        is Route.Menu, is Route.ServerDetail -> Route.Tab.MORE
         else -> Route.Tab.DASHBOARD
     }
     for (each in Route.Tab.entries) {
@@ -261,6 +287,10 @@ fun rememberNow(connected: Connected): Instant {
 }
 
 fun isPending(approval: Approval, now: Instant) = approval.status == "pending" && approval.expiresAt > now
+
+/** How many requests wait for an answer: for sudo, and from AIs that want to reach more. */
+@Composable
+fun waiting(connected: Connected, state: LiveState) = pending(connected, state).size + state.accessRequests.size
 
 @Composable
 fun pending(connected: Connected, state: LiveState): List<Approval> {

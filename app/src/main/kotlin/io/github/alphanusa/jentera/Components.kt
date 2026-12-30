@@ -210,6 +210,7 @@ fun Field(
     wrong: String? = null,
     keyboard: KeyboardOptions = KeyboardOptions.Default,
     onDone: (() -> Unit)? = null,
+    long: Boolean = false,
 ) = Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
     Text(label, style = Type.label)
     BasicTextField(
@@ -219,12 +220,14 @@ fun Field(
         textStyle = Type.monoData.copy(color = palette.text),
         keyboardOptions = keyboard,
         keyboardActions = onDone?.let { KeyboardActions { it() } } ?: KeyboardActions.Default,
-        singleLine = true,
+        singleLine = !long,
+        minLines = if (long) 3 else 1,
+        maxLines = if (long) 8 else 1,
         cursorBrush = SolidColor(palette.brand),
     ) { input ->
         Box(
             Modifier.heightIn(min = 48.dp).background(palette.surface).background(palette.bg.copy(alpha = 0.4f))
-                .border(1.dp, if (wrong != null) palette.danger else palette.border).padding(horizontal = 12.dp),
+                .border(1.dp, if (wrong != null) palette.danger else palette.border).padding(horizontal = 12.dp, vertical = if (long) 12.dp else 0.dp),
             Alignment.CenterStart,
         ) { input() }
     }

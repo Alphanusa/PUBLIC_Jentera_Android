@@ -41,3 +41,14 @@ fun revealHidden(text: String): String = buildString {
         if (hidden) append("[U+%04X]".format(code)) else appendCodePoint(code)
     }
 }
+
+/** "24 menit", or "1 jam 5 menit" from an hour on. */
+fun lasted(time: Duration): String {
+    val minutes = maxOf(0, (time.inWholeSeconds + 30) / 60)
+    return when {
+        minutes < 1 -> "kurang dari 1 menit"
+        minutes < 60 -> "$minutes menit"
+        minutes % 60 == 0L -> "${minutes / 60} jam"
+        else -> "${minutes / 60} jam ${minutes % 60} menit"
+    }
+}

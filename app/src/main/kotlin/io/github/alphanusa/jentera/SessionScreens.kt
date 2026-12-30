@@ -1,6 +1,7 @@
 package io.github.alphanusa.jentera
 
 import android.content.ClipboardManager
+import android.content.res.Configuration
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -9,11 +10,15 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -26,6 +31,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -152,9 +158,19 @@ fun SessionScreen(model: AppModel, connected: Connected, state: LiveState, id: S
     val mayControl = connected.can("session:control")
     val holder = session?.control?.holder
     val mine = holder != null && holder.id == connected.workspace.me.id
+    /** Who types, other than this user. */
+    val other = when {
+        session?.control?.kind == "ai" -> "AI"
+        session?.control?.local == true -> "orang di depan komputernya"
+        else -> holder?.name
+    }
+    // Chats work in this session, so releasing it hands it back to them.
+    val forAi = session?.origin == "ai"
+    val agent = session?.agent?.takeIf { session.status == "running" }
     val canType = connection == Connection.OPEN && session?.status == "running" && mine && mayControl
     LaunchedEffect(canType) { terminal.allowTyping(canType) }
 
+    val wide = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     val quick = rememberAction()
     var asking by remember { mutableStateOf<String?>(null) }
     val control = { action: String -> quick.run { connected.live.put(connected.api.control(id, action)); notice = null } }
@@ -163,10 +179,16 @@ fun SessionScreen(model: AppModel, connected: Connected, state: LiveState, id: S
     val paste = { clipboard.primaryClip?.getItemAt(0)?.text?.let { terminal.emulator.pasteText(it.toString()) } ?: Unit }
 
     Column(Modifier.fillMaxSize().background(palette.surface).navigationBarsPadding().imePadding()) {
-        DetailBar(session?.name ?: "Sesi", model::back, session?.let { "${it.server.name}, ${connected.workspace.name}" }) {
+        // On its side, a phone with its keyboard open has room for a few lines only.
+        if (wide && canType && WindowInsets.isImeVisible) Spacer(Modifier.statusBarsPadding())
+        else DetailBar(session?.name ?: "Sesi", model::back, session?.let { "${it.server.name}, ${connected.workspace.name}" }) {
             if (mayControl && session?.status == "running") {
                 ToolButton(R.drawable.ic_delete, "Akhiri terminal") { asking = "terminate" }
-                if (mine) Button("Lepaskan", R.drawable.ic_lock_open, enabled = !quick.busy) { asking = "release" }
+                if (mine) Button(
+                    if (forAi) "Ke AI" else "Lepaskan",
+                    if (forAi) R.drawable.ic_smart_toy else R.drawable.ic_lock_open,
+                    enabled = !quick.busy,
+                ) { asking = "release" }
             }
         }
         if (session != null && !canType) FlowRow(
@@ -174,11 +196,14 @@ fun SessionScreen(model: AppModel, connected: Connected, state: LiveState, id: S
             Arrangement.spacedBy(12.dp),
             Arrangement.spacedBy(8.dp),
         ) {
-            if (session.purpose.isNotEmpty() && session.purpose != session.name) {
+            if (!wide && session.purpose.isNotEmpty() && session.purpose != session.name) {
                 Text(session.purpose, Modifier.fillMaxWidth(), style = Type.bodyMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
             }
             Status(look(session))
-            if (session.status != "ended" && holder != null) Holder(if (mine) "Dikendalikan kamu" else "Dikendalikan ${holder.name}", mine)
+            if (session.status != "ended") {
+                if (mine) Holder("Dikendalikan kamu", true) else if (other != null) Holder("Dikendalikan $other", false)
+            }
+            if (agent != null) Caption("${provider(agent.provider)}, ${agent.account.name}")
         }
         missing?.let {
             Notice(it, Tone.DANGER, Modifier.padding(16.dp))
@@ -193,15 +218,24 @@ fun SessionScreen(model: AppModel, connected: Connected, state: LiveState, id: S
             }
         }
         ErrorNotice(quick)
+        if (agent?.state == "logged_out") Notice("${provider(agent.provider)}, ${agent.account.name} sudah logout", Tone.WARNING) {
+            if (state.aiAccounts[agent.account.id]?.canManage == true) Button("Login lagi", R.drawable.ic_login, kind = Kind.GHOST) {
+                model.open(Route.AiLogin(agent.account.id, agent.server.id))
+            }
+        }
         if (canType) KeyBar(terminal, paste)
         // Whoever types needs the room: the keys above do the rest.
-        if (session != null && !canType) Column(
+        if (session != null && !canType) FlowRow(
             Modifier.fillMaxWidth().border(1.dp, palette.border).padding(horizontal = 16.dp, vertical = 12.dp),
+            Arrangement.SpaceBetween,
             Arrangement.spacedBy(8.dp),
+            Alignment.CenterVertically,
         ) {
             val (title, detail) = situation(session, connection, mayControl, mine)
-            Text(title, style = Type.bodyMedium)
-            if (detail.isNotEmpty()) Caption(detail)
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(title, style = Type.bodyMedium)
+                if (detail.isNotEmpty()) Caption(detail)
+            }
             ButtonRow {
                 when {
                     connection == Connection.WAITING && session.status != "ended" ->
@@ -214,7 +248,7 @@ fun SessionScreen(model: AppModel, connected: Connected, state: LiveState, id: S
                     session.status == "running" && mayControl -> {
                         // Nobody is interrupted when the terminal is free, so that needs no question.
                         if (!mine) Button("Ambil alih", R.drawable.ic_front_hand, kind = Kind.PRIMARY, enabled = !quick.busy) {
-                            if (holder == null) control("take") else asking = "take"
+                            if (other == null) control("take") else asking = "take"
                         }
                         Button("Interrupt", R.drawable.ic_stop_circle, enabled = !quick.busy) {
                             quick.run { connected.live.put(connected.api.interrupt(id)) }
@@ -229,13 +263,16 @@ fun SessionScreen(model: AppModel, connected: Connected, state: LiveState, id: S
     if (session != null) when (asking) {
         "take" -> Confirm(
             "Ambil alih ${session.name}?",
-            "Ketikan dari ${holder?.name ?: "pemegang sebelumnya"} berhenti masuk ke terminal ini, dan kamu yang mengetik. " +
+            "Ketikan dari ${other ?: "pemegang sebelumnya"} berhenti masuk ke terminal ini, dan kamu yang mengetik. " +
                 "Command yang sedang berjalan tetap berjalan.",
             "Ambil alih", R.drawable.ic_front_hand, onClose = close,
         ) { connected.live.put(connected.api.control(id, "take")) }
         "release" -> Confirm(
-            "Lepaskan kendali?", "Terminal tetap berjalan, dan orang lain bisa mengambil alih.",
-            "Lepaskan", R.drawable.ic_lock_open, onClose = close,
+            if (forAi) "Kembalikan ke AI?" else "Lepaskan kendali?",
+            if (forAi) "AI bisa mengetik lagi di terminal ini." else "Terminal tetap berjalan, dan orang lain bisa mengambil alih.",
+            if (forAi) "Kembalikan" else "Lepaskan",
+            if (forAi) R.drawable.ic_smart_toy else R.drawable.ic_lock_open,
+            onClose = close,
         ) { connected.live.put(connected.api.control(id, "release")) }
         "terminate" -> Confirm(
             "Akhiri ${session.name}?",

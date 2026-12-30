@@ -34,19 +34,29 @@ import io.github.alphanusa.jentera.core.LiveState
 @Composable
 fun DashboardScreen(model: AppModel, connected: Connected, state: LiveState) = Page(model, connected, state) {
     val waiting = pending(connected, state)
+    val count = waiting.size + state.accessRequests.size
     val running = state.sessions.values.filter { it.status != "ended" }
     var opening by remember { mutableStateOf(false) }
     var stopping by remember { mutableStateOf(false) }
 
-    PageHead(if (waiting.isEmpty()) "Dashboard" else "${waiting.size} izin menunggu kamu", "Di workspace ${connected.workspace.name}")
+    val mayAnswer = connected.can("sudo:approve")
+    PageHead(
+        if (count == 0) "Dashboard" else "$count izin menunggu" + if (mayAnswer || state.accessRequests.isNotEmpty()) " kamu" else "",
+        "Di workspace ${connected.workspace.name}",
+    )
     EmergencyNotice(model, connected, state)
     for ((index, approval) in waiting.take(4).withIndex()) Panel(border = palette.warning, onClick = { model.open(Route.ApprovalDetail(approval.id)) }) {
         Text("${approval.server.name} minta izin sudo", style = Type.bodyMedium)
         Caption(approval.reason.ifEmpty { "AI tidak memberi alasan." })
-        Button("Periksa dan jawab", R.drawable.ic_visibility, kind = if (index == 0) Kind.PRIMARY else Kind.SECONDARY) {
+        Button(
+            if (mayAnswer) "Periksa dan jawab" else "Lihat",
+            R.drawable.ic_visibility,
+            kind = if (mayAnswer && index == 0) Kind.PRIMARY else Kind.SECONDARY,
+        ) {
             model.open(Route.ApprovalDetail(approval.id))
         }
     }
+    for (request in state.accessRequests) AccessPanel(connected, request)
     if (connected.can("session:control")) FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Button("Buka terminal", R.drawable.ic_add) { opening = true }
         if (!state.emergency.stopped) Button("Hentikan semua AI", R.drawable.ic_stop_circle, kind = Kind.GHOST) { stopping = true }
@@ -69,8 +79,14 @@ fun DashboardScreen(model: AppModel, connected: Connected, state: LiveState) = P
                     else -> "Semua terhubung"
                 },
                 Modifier.weight(1f).fillMaxHeight(),
-            ) { model.open(Route.Tab.SERVERS) }
+            ) { model.open(Route.Menu.SERVERS) }
         }
+    }
+    val lists = state.taskLists.values.filter { !it.over }
+    val stuck = lists.flatMap { list -> list.tasks.filter { it.needsUser }.map { list to it } }
+    if (stuck.isNotEmpty()) Panel {
+        Heading("Tugas butuh perhatian")
+        for ((list, task) in stuck) TaskRow(model, list, task)
     }
     if (running.isNotEmpty()) Panel {
         Heading("Sesi berjalan")

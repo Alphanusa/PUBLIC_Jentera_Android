@@ -1,10 +1,10 @@
 # Jentera Android
 
-Aplikasi HP untuk [Jentera](https://github.com/Alphanusa/PUBLIC_Jentera_BE): memantau sesi dan server, menjawab permintaan izin sudo, menerima notifikasi, mengambil alih terminal, dan menghentikan semua AI. Ditulis dengan Kotlin dan Jetpack Compose, untuk Android 8.0 ke atas.
+Aplikasi HP untuk [Jentera](https://github.com/Alphanusa/PUBLIC_Jentera_BE): memantau sesi, server, dan tugas AI, menjawab permintaan izin, menerima notifikasi, mengambil alih terminal, dan menghentikan semua AI. Ditulis dengan Kotlin dan Jetpack Compose, untuk Android 8.0 ke atas.
 
 Aplikasi ini selalu tersambung ke server Jentera, jadi tidak ada mode lokal. Satu server Jentera dengan satu akun disebut **workspace**. Beberapa workspace bisa dipasang sekaligus, dan datanya tidak pernah dicampur.
 
-Hal berikut dilakukan lewat Jentera di komputer: menambah atau mengubah server, mengirim file, dan mengubah pengaturan konfirmasi sudo.
+Hal berikut dilakukan lewat Jentera di komputer: menambah atau mengubah server dan akun AI, mengatur aplikasi AI yang tersambung, mengirim file, dan mengubah pengaturan konfirmasi sudo.
 
 ## Menyambungkan ke Jentera
 
@@ -66,6 +66,8 @@ Teruskan port-nya ke HP atau emulator, lalu isi alamat `http://localhost:8080` d
 adb reverse tcp:8080 tcp:8080
 adb reverse tcp:9400 tcp:9400
 ```
+
+Notifikasi butuh langganan push yang alamatnya bisa dibuka backend, jadi emulator tanpa Google Play services memerlukan aplikasi UnifiedPush.
 
 ## Susunan kode
 

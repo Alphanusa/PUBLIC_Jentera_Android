@@ -4,6 +4,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 class TextTest {
@@ -21,6 +22,12 @@ class TextTest {
         assertEquals("9 menit 41 detik", countdown(581.seconds))
         assertEquals("10 menit", countdown(600.seconds))
         assertEquals("0 detik", countdown((-5).seconds))
+    }
+
+    @Test
+    fun `durations read like speech`() {
+        val expected = listOf("kurang dari 1 menit", "24 menit", "1 jam", "1 jam 5 menit")
+        assertEquals(expected, listOf(20.seconds, 24.minutes, 60.minutes, 65.minutes).map(::lasted))
     }
 
     @Test

@@ -32,7 +32,7 @@ class LiveTest {
     @AfterTest fun stop() = web.close()
 
     /** Answers the lists over HTTP and hands every WebSocket to [onSocket]. */
-    private fun backend(beforeServers: () -> Unit = {}, onSocket: (WebSocket) -> Unit) {
+    private fun backend(beforeServers: () -> Unit = {}, access: () -> String = { "[]" }, onSocket: (WebSocket) -> Unit) {
         web.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse = when (request.url.encodedPath) {
                 "/v1/events" -> socket(onSocket)
@@ -40,6 +40,10 @@ class LiveTest {
                 "/v1/sessions" -> ok(if (request.url.queryParameter("active") == "true") "[${sessionJson()}]" else "[]")
                 "/v1/approvals" -> ok("[${approvalJson()}]")
                 "/v1/emergency" -> ok("""{"stopped":false,"by":null,"at":null,"note":"","sessions":[]}""")
+                "/v1/task-lists" -> ok("[${taskListJson()}]")
+                "/v1/projects" -> ok("[]")
+                "/v1/access-requests" -> ok(access())
+                "/v1/ai/accounts" -> ok("[${accountJson(mine = """"can_manage":true,""")}]")
                 else -> MockResponse(code = 404)
             }
         }
@@ -78,6 +82,31 @@ class LiveTest {
             live.state.first { it.loaded }
             loaded.countDown()
             assertTrue(live.state.first { it.servers.isEmpty() }.sessions.isEmpty())
+        }
+        job.cancel()
+    }
+
+    @Test fun `follows tasks, accounts, and what an AI asks for`() = runBlocking {
+        val loaded = CountDownLatch(1)
+        var access = "[]"
+        backend(access = { access }) {
+            Thread {
+                loaded.await()
+                access = "[${accessJson()}]"
+                it.send("""{"type":"access_request.updated","data":{"id":"r1"}}""")
+                it.send("""{"type":"task_list.updated","data":${taskListJson(taskJson("review"))}}""")
+                it.send("""{"type":"ai_account.updated","data":${accountJson(label = "Baru")}}""")
+            }.start()
+        }
+        val live = live()
+        val job = launch { live.run() }
+        withTimeout(10.seconds) {
+            assertEquals(412_000, live.state.first { it.loaded }.taskLists["l1"]?.tasks?.single()?.usage?.totalTokens)
+            loaded.countDown()
+            val state = live.state.first { it.accessRequests.isNotEmpty() && it.aiAccounts["k1"]?.label == "Baru" }
+            assertTrue(state.taskLists.getValue("l1").tasks.single().needsUser)
+            // The event does not say who may manage it, so the earlier answer stays.
+            assertEquals(true, state.aiAccounts.getValue("k1").canManage)
         }
         job.cancel()
     }

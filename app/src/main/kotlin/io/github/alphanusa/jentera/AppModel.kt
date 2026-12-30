@@ -32,23 +32,54 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.io.IOException
 
 sealed interface Route {
     enum class Tab(val label: String, val icon: Int) : Route {
         DASHBOARD("Dashboard", R.drawable.ic_dashboard),
         SESSIONS("Sesi", R.drawable.ic_terminal),
+        TASKS("Tugas", R.drawable.ic_checklist),
+        PROJECTS("Project", R.drawable.ic_folder_open),
+        MORE("Lainnya", R.drawable.ic_more_horiz),
+    }
+
+    /** The pages under Lainnya. */
+    enum class Menu(val label: String, val icon: Int) : Route {
         SERVERS("Server", R.drawable.ic_dns),
+        ACCOUNTS("Akun AI", R.drawable.ic_badge),
+        APPROVALS("Permintaan izin", R.drawable.ic_shield_person),
         AUDIT("Audit", R.drawable.ic_history),
         SETTINGS("Pengaturan", R.drawable.ic_settings),
     }
 
-    data object Approvals : Route
     data class ApprovalDetail(val id: String) : Route
     data class SessionDetail(val id: String) : Route
     data class ServerDetail(val id: String) : Route
+    data class TaskDetail(val id: String) : Route
+
+    /** Without an id, the chats that belong to no project. */
+    data class ProjectDetail(val id: String?) : Route
+    data class AiLogin(val accountId: String, val serverId: String) : Route
     data object AddWorkspace : Route
     data object Licenses : Route
+}
+
+/** The screen for a page of the web app, which is how a notification names what it is about. */
+fun routeOf(path: String): Route? {
+    val url = "https://jentera.invalid$path".toHttpUrlOrNull() ?: return null
+    val id = url.pathSegments.getOrNull(1)
+    return when (url.pathSegments.first()) {
+        "izin" -> url.queryParameter("id")?.let(Route::ApprovalDetail)
+        "sesi" -> id?.let(Route::SessionDetail)
+        "tugas" -> id?.let(Route::TaskDetail) ?: Route.Tab.TASKS
+        "akun-ai" -> {
+            val account = url.queryParameter("account")
+            val server = url.queryParameter("server")
+            if (account != null && server != null) Route.AiLogin(account, server) else Route.Menu.ACCOUNTS
+        }
+        else -> null
+    }
 }
 
 /** The workspace on screen, with its connection. */
@@ -176,11 +207,7 @@ class AppModel(application: Application) : AndroidViewModel(application) {
         val workspace = saved.value.find(intent.getStringExtra(EXTRA_WORKSPACE)) ?: return
         app.store.update { it.copy(active = workspace.id) }
         open(Route.Tab.DASHBOARD)
-        val id = intent.getStringExtra(EXTRA_ID) ?: return
-        when (intent.getStringExtra(EXTRA_KIND)) {
-            "approval" -> open(Route.ApprovalDetail(id))
-            "agent_waiting", "agent_done", "agent_failed" -> open(Route.SessionDetail(id))
-        }
+        intent.getStringExtra(EXTRA_PATH)?.let(::routeOf)?.let(::open)
     }
 
     /** The browser came back from a login or a verification. */

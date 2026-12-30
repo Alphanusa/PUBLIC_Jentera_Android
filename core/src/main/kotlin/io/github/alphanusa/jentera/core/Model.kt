@@ -78,13 +78,27 @@ data class Session(
     val control: Control,
     /** The AI connection that opened it. */
     val connection: Ref? = null,
+    /** The chat that works in it, for a session of an AI. */
+    val chat: Ref? = null,
+    val project: Ref? = null,
+    /** Codex or Claude Code, when one runs in it. */
+    val agent: AiRun? = null,
     @SerialName("created_by") val createdBy: Ref,
     @SerialName("created_at") val createdAt: Instant,
     @SerialName("last_activity_at") val lastActivityAt: Instant,
 )
 
 @Serializable
-data class Control(val holder: Ref? = null)
+data class Control(
+    val holder: Ref? = null,
+    /** With `ai`, the holder is a chat. */
+    val kind: String? = null,
+    /** Someone at the computer itself has control, so there is no holder. */
+    val local: Boolean = false,
+)
+
+@Serializable
+data class AiRun(val server: Ref, val provider: String, val account: Ref, val state: String)
 
 @Serializable
 data class Approval(
@@ -156,5 +170,157 @@ data class PushMessage(
     val id: String? = null,
     val title: String,
     val body: String = "",
+    /** The page of the web app that it is about. */
+    val path: String? = null,
     @SerialName("expires_at") val expiresAt: Instant? = null,
 )
+
+// What AIs in a chat do through MCP
+
+/** Work that an AI divided over Codex and Claude Code. */
+@Serializable
+data class TaskList(
+    val id: String,
+    val title: String,
+    val status: String,
+    @SerialName("max_parallel") val maxParallel: Int,
+    val connection: Ref,
+    val chat: Ref,
+    val project: Ref? = null,
+    val tasks: List<Task>,
+    @SerialName("created_at") val createdAt: Instant,
+) {
+    val over get() = status == "done" || status == "cancelled"
+}
+
+@Serializable
+data class Task(
+    val id: String,
+    @SerialName("list_id") val listId: String,
+    val title: String,
+    val instructions: String = "",
+    @SerialName("instructions_file") val instructionsFile: String? = null,
+    val criteria: String = "",
+    @SerialName("check_command") val checkCommand: String? = null,
+    val server: Ref,
+    @SerialName("working_directory") val workingDirectory: String,
+    val branch: String? = null,
+    val provider: String,
+    val account: Ref,
+    @SerialName("account_reason") val accountReason: String = "",
+    val model: String,
+    @SerialName("model_used") val modelUsed: String? = null,
+    @SerialName("model_reason") val modelReason: String = "",
+    val effort: String? = null,
+    @SerialName("depends_on") val dependsOn: List<String> = emptyList(),
+    val status: String,
+    @SerialName("waiting_for") val waitingFor: String? = null,
+    val attempt: Int = 0,
+    val session: Ref? = null,
+    val summary: String = "",
+    val links: List<String> = emptyList(),
+    val error: String? = null,
+    val check: TaskCheck? = null,
+    val usage: AiUsage? = null,
+    val position: Int = 0,
+    @SerialName("started_at") val startedAt: Instant? = null,
+    @SerialName("ended_at") val endedAt: Instant? = null,
+) {
+    /** Nothing moves until a person does something. */
+    val needsUser get() = status in setOf("waiting_input", "waiting_login", "review", "failed")
+    val reviewable get() = status == "review" || status == "failed"
+    val retryable get() = status == "failed" || status == "cancelled" || status == "review"
+    val cancellable get() = status !in setOf("done", "cancelled", "failed")
+}
+
+@Serializable
+data class TaskCheck(@SerialName("exit_code") val exitCode: Int? = null, val output: String = "", val at: Instant)
+
+/** Null means that it is not known, which is not the same as nothing. */
+@Serializable
+data class AiUsage(@SerialName("total_tokens") val totalTokens: Long? = null)
+
+/** Without an id, it holds the chats that belong to no project. */
+@Serializable
+data class Project(
+    val id: String? = null,
+    val name: String,
+    val app: AiApp? = null,
+    val chats: List<Chat> = emptyList(),
+    val folders: List<Folder> = emptyList(),
+    @SerialName("active_sessions") val activeSessions: Int = 0,
+)
+
+/** The name comes from the app itself and can be made up, so it is never shown without the host. */
+@Serializable
+data class AiApp(val name: String, val host: String = "")
+
+@Serializable
+data class Chat(val id: String, val label: String, val connection: Ref, @SerialName("active_sessions") val activeSessions: Int = 0)
+
+@Serializable
+data class Folder(val server: Ref, val path: String, val branch: String? = null, val chat: Ref)
+
+/** An AI asks to reach more than it was given. */
+@Serializable
+data class AccessRequest(
+    val id: String,
+    val connection: Ref,
+    val chat: Ref? = null,
+    val kind: String,
+    val server: Ref? = null,
+    val folder: String? = null,
+    val session: Ref? = null,
+    @SerialName("task_list") val taskList: Ref? = null,
+    val reason: String = "",
+    val status: String,
+    @SerialName("created_at") val createdAt: Instant,
+)
+
+@Serializable
+data class AiAccount(
+    val id: String,
+    val provider: String,
+    val label: String,
+    val email: String = "",
+    val kind: String,
+    val machine: Ref? = null,
+    val owner: Ref? = null,
+    /** Missing in events, because it differs per user. */
+    @SerialName("can_manage") val canManage: Boolean? = null,
+    @SerialName("max_sessions") val maxSessions: Int = 1,
+    val servers: List<AiAccountServer> = emptyList(),
+    val active: List<AiRun> = emptyList(),
+    val limits: AiLimits? = null,
+)
+
+@Serializable
+data class AiAccountServer(
+    val server: Ref,
+    val status: String,
+    val email: String? = null,
+    @SerialName("expires_at") val expiresAt: Instant? = null,
+)
+
+@Serializable
+data class AiLimits(
+    @SerialName("five_hour") val fiveHour: AiLimit? = null,
+    @SerialName("seven_day") val sevenDay: AiLimit? = null,
+)
+
+@Serializable
+data class AiLimit(@SerialName("used_percent") val usedPercent: Double)
+
+/** A login that the official program on the server is waiting for. */
+@Serializable
+data class AiLogin(
+    val id: String,
+    val status: String,
+    val url: String? = null,
+    @SerialName("user_code") val userCode: String? = null,
+    @SerialName("needs_code") val needsCode: Boolean = false,
+    val error: String? = null,
+) {
+    val failed get() = status in setOf("failed", "expired", "cancelled")
+    val over get() = failed || status == "succeeded"
+}

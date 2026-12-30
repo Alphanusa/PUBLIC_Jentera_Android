@@ -134,6 +134,8 @@ fun TerminalPane(terminal: SessionTerminal, session: Session?, onPaste: () -> Un
         modifier.background(p.bg).padding(horizontal = 8.dp, vertical = 4.dp),
         typeface = typeface,
         initialFontSize = 12.sp,
+        // Small enough to fit the wide terminal of a desktop. Pinching makes it readable.
+        minFontSize = 2.sp,
         backgroundColor = p.bg,
         foregroundColor = p.text,
         selectionBackgroundColor = p.brand,

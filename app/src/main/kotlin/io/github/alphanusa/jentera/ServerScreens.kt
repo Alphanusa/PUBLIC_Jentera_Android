@@ -55,7 +55,7 @@ private fun address(server: Server) =
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ServerScreen(model: AppModel, connected: Connected, state: LiveState, id: String) = Page(model, connected, state) {
-    val back = @Composable { Button("Semua server", R.drawable.ic_arrow_back, kind = Kind.GHOST) { model.open(Route.Tab.SERVERS) } }
+    val back = @Composable { Button("Semua server", R.drawable.ic_arrow_back, kind = Kind.GHOST) { model.open(Route.Menu.SERVERS) } }
     val server = state.servers[id]
     if (server == null) {
         PageHead(if (state.loaded) "Server tidak ditemukan" else "Memuat server")

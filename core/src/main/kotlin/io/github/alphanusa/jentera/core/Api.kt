@@ -113,6 +113,41 @@ class Api(val base: HttpUrl, private val http: OkHttpClient, private val token: 
     suspend fun stopAi(): Emergency = send("POST", "v1/emergency/stop", JsonObject(emptyMap()))
     suspend fun resumeAi(): Emergency = send("POST", "v1/emergency/resume", JsonObject(emptyMap()))
 
+    suspend fun taskLists(active: Boolean, size: Int): List<TaskList> =
+        get("v1/task-lists", serializer(), mapOf("active" to "$active".takeIf { active }, "size" to "$size"))
+
+    suspend fun taskList(id: String): TaskList = get("v1/task-lists/$id", serializer())
+
+    /** Pauses, resumes, or cancels it. */
+    suspend fun changeTaskList(id: String, action: String): TaskList = send("POST", "v1/task-lists/$id/$action", JsonObject(emptyMap()))
+
+    suspend fun task(id: String): Task = get("v1/tasks/$id", serializer())
+    suspend fun cancelTask(id: String): Task = send("POST", "v1/tasks/$id/cancel", JsonObject(emptyMap()))
+    suspend fun retryTask(id: String, note: String): Task =
+        send("POST", "v1/tasks/$id/retry", buildJsonObject { if (note.isNotEmpty()) put("note", note) })
+
+    suspend fun reviewTask(id: String, passed: Boolean, note: String): Task = send("POST", "v1/tasks/$id/review", buildJsonObject {
+        put("passed", passed)
+        if (note.isNotEmpty()) put("note", note)
+    })
+
+    suspend fun projects(): List<Project> = get("v1/projects", serializer())
+
+    suspend fun accessRequests(): List<AccessRequest> = get("v1/access-requests", serializer())
+    suspend fun answerAccess(id: String, allow: Boolean): AccessRequest =
+        send("POST", "v1/access-requests/$id/${if (allow) "approve" else "deny"}", JsonObject(emptyMap()))
+
+    suspend fun aiAccounts(): List<AiAccount> = get("v1/ai/accounts", serializer())
+
+    suspend fun startAiLogin(accountId: String, serverId: String, restart: Boolean): AiLogin =
+        send("POST", "v1/ai/accounts/$accountId/login", buildJsonObject {
+            put("server_id", serverId)
+            put("restart", restart)
+        })
+
+    suspend fun aiLogin(id: String): AiLogin = get("v1/ai/logins/$id", serializer())
+    suspend fun sendAiCode(id: String, code: String): AiLogin = send("POST", "v1/ai/logins/$id/code", buildJsonObject { put("code", code) })
+
     suspend fun pushKey(): String = get("v1/push", serializer<PushKey>()).publicKey
 
     suspend fun subscribePush(endpoint: String, p256dh: String, auth: String, name: String, kinds: Set<String>): PushSubscription =
