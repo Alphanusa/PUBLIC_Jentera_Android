@@ -1,0 +1,30 @@
+package io.github.alphanusa.jentera.core
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
+
+class TextTest {
+    @Test
+    fun `hidden characters are written out`() {
+        assertEquals("rm [U+202E]cod.exe", revealHidden("rm \u202Ecod.exe"))
+        assertEquals("a[U+200B]b[U+00A0]c[U+000A]d[U+3164]", revealHidden("a\u200Bb\u00A0c\nd\u3164"))
+        assertEquals("[U+E0041]", revealHidden(String(Character.toChars(0xE0041))))
+        assertEquals("sudo echo \"café 🚀\"", revealHidden("sudo echo \"café 🚀\""))
+    }
+
+    @Test
+    fun `a request that still works never says zero`() {
+        assertEquals("1 detik", countdown(200.milliseconds))
+        assertEquals("9 menit 41 detik", countdown(581.seconds))
+        assertEquals("10 menit", countdown(600.seconds))
+        assertEquals("0 detik", countdown((-5).seconds))
+    }
+
+    @Test
+    fun `ages use the largest unit`() {
+        assertEquals(listOf("12 dtk", "4 mnt", "1 jam", "3 hari"), listOf(12.seconds, 270.seconds, 1.5.hours, 80.hours).map(::age))
+    }
+}

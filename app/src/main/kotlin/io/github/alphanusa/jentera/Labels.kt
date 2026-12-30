@@ -1,0 +1,109 @@
+package io.github.alphanusa.jentera
+
+import io.github.alphanusa.jentera.core.Approval
+import io.github.alphanusa.jentera.core.Server
+import io.github.alphanusa.jentera.core.Session
+
+// The same words as the web app, in src/lib/labels.ts of PUBLIC_Jentera_FE.
+
+fun environment(value: String) = value.replaceFirstChar(Char::uppercase)
+
+fun look(server: Server) = when (server.status) {
+    "pending" -> Look("Belum terhubung", Tone.WARNING, R.drawable.ic_hourglass_top)
+    "connected" -> Look("Terhubung", Tone.SUCCESS, R.drawable.ic_check_circle)
+    "disconnected" -> Look("Terputus", Tone.DANGER, R.drawable.ic_link_off)
+    "host_key_changed" -> Look("Identitas berubah", Tone.DANGER, R.drawable.ic_error)
+    "disabled" -> Look("Dinonaktifkan", Tone.NEUTRAL, R.drawable.ic_pause)
+    else -> Look(server.status, Tone.NEUTRAL, R.drawable.ic_info)
+}
+
+fun reason(server: Server): String? = when (server.statusReason) {
+    null -> null
+    "unreachable" -> "Server tidak bisa dihubungi. Cek alamat, port SSH, dan jaringan atau VPN."
+    "login_rejected" -> "Server menolak login Jentera. Jalankan perintah instalasi sampai selesai."
+    "connection_lost" -> "Koneksi putus. Jentera mencoba menyambung lagi."
+    else -> server.statusReason
+}
+
+fun look(session: Session) = when (session.status) {
+    "running" -> Look("Berjalan", Tone.SUCCESS, R.drawable.ic_play_arrow)
+    "disconnected" -> Look("Terputus", Tone.DANGER, R.drawable.ic_link_off)
+    "ended" -> Look("Selesai", Tone.INFO, R.drawable.ic_check)
+    else -> Look(session.status, Tone.NEUTRAL, R.drawable.ic_info)
+}
+
+fun endedReason(session: Session): String = when (session.endedReason) {
+    "exited" -> "Shell sudah selesai."
+    "terminated" -> "Diakhiri oleh user."
+    "connection_lost" -> "Koneksi putus, dan server ini tidak punya tmux."
+    "backend_restarted" -> "Jentera dimulai ulang, dan server ini tidak punya tmux."
+    "not_found" -> "Terminal sudah tidak ada di server saat Jentera menyambung lagi."
+    else -> ""
+}
+
+fun outcome(approval: Approval): Look {
+    val by = approval.decidedBy?.let { " oleh ${it.name}" }.orEmpty()
+    return when (approval.status) {
+        "approved" -> Look(if (approval.ruleId != null) "Diizinkan oleh izin permanen" else "Diizinkan$by", Tone.SUCCESS, R.drawable.ic_check)
+        "denied" -> Look("Ditolak$by", Tone.DANGER, R.drawable.ic_close)
+        "cancelled" -> Look("Dibatalkan oleh peminta", Tone.NEUTRAL, R.drawable.ic_close)
+        else -> Look("Kedaluwarsa, tidak dijalankan", Tone.NEUTRAL, R.drawable.ic_schedule)
+    }
+}
+
+/** All sessions share one OS user, so the session is a hint and never proof. */
+fun sessionLabel(approval: Approval) = if (approval.sessionCheck == "match") "Sesi" else "Mengaku dari sesi"
+
+fun auditOutcome(value: String) = when (value) {
+    "success" -> Look("Berhasil", Tone.SUCCESS, R.drawable.ic_check)
+    "denied" -> Look("Ditolak", Tone.DANGER, R.drawable.ic_close)
+    else -> Look("Gagal", Tone.DANGER, R.drawable.ic_error)
+}
+
+val auditActions = mapOf(
+    "auth.login" to "Masuk ke Jentera",
+    "auth.logout" to "Keluar dari Jentera",
+    "auth.access_revoked" to "Akses dicabut",
+    "server.create" to "Mendaftarkan server",
+    "server.update" to "Mengubah server",
+    "server.delete" to "Menghapus server",
+    "server.enrollment_create" to "Membuat link instalasi",
+    "server.enrollment_use" to "Link instalasi dipakai",
+    "server.connect" to "Menghubungkan server",
+    "server.host_key_changed" to "Identitas server berubah",
+    "server.pair" to "Memasangkan PC",
+    "session.create" to "Membuka terminal",
+    "session.control_take" to "Mengambil alih terminal",
+    "session.control_release" to "Melepas kendali terminal",
+    "session.interrupt" to "Mengirim Ctrl+C",
+    "session.terminate" to "Mengakhiri terminal",
+    "session.end" to "Terminal berakhir",
+    "sudo.request" to "Meminta izin sudo",
+    "sudo.approve" to "Mengizinkan sudo",
+    "sudo.deny" to "Menolak sudo",
+    "sudo.expire" to "Permintaan sudo kedaluwarsa",
+    "sudo.cancel" to "Permintaan sudo dibatalkan",
+    "sudo.rule_create" to "Selalu mengizinkan command",
+    "sudo.rule_revoke" to "Mencabut izin permanen",
+    "settings.update" to "Mengubah pengaturan",
+    "emergency.stop" to "Menghentikan semua AI",
+    "emergency.resume" to "Mengizinkan AI lagi",
+    "file.read" to "Membaca file",
+    "file.write" to "Menulis file",
+    "file.mkdir" to "Membuat folder",
+    "file.move" to "Memindahkan file",
+    "file.copy" to "Menyalin file",
+    "file.chmod" to "Mengubah izin file",
+    "file.delete" to "Menghapus file",
+    "recording.read" to "Membuka rekaman",
+    "recording.delete" to "Menghapus rekaman",
+)
+
+/** The files that the server checks, by what they are for. */
+val fileNames = mapOf(
+    "/etc/ssh/jentera/authorized_keys" to "Kunci login",
+    "/etc/ssh/sshd_config.d/00-jentera.conf" to "Pengaturan SSH",
+    "/usr/local/bin/jentera-sudo" to "Program izin sudo",
+    "/etc/sudoers.d/jentera" to "Aturan sudo",
+    "/etc/jentera/izin.pub" to "Kunci pemeriksa izin",
+)
