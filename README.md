@@ -52,22 +52,28 @@ jentera.keystore.password=...
 jentera.key.alias=jentera
 ```
 
-## Mencoba dengan backend tiruan
+## Mencoba dengan Jentera di laptop
 
-Di repo backend, jalankan backend beserta penyedia login dan server SSH tiruannya:
+Cara ini tidak butuh server publik atau `https`. HP tersambung ke laptop lewat USB, dan `adb reverse` membuat `localhost` di HP mengarah ke laptop. Butuh `adb` dari [Android SDK Platform-Tools](https://developer.android.com/tools/releases/platform-tools).
 
-```bash
-PUBLIC_URL=http://localhost:8080 make mock
-```
+1. Jalankan backend tiruan dan web di laptop dengan mengikuti [README web](https://github.com/Alphanusa/PUBLIC_Jentera_FE#menjalankan-di-laptop), sampai `http://localhost:5173` terbuka di browser laptop dan servernya sudah ditambahkan.
+2. Di HP, buka Setelan, Tentang ponsel, lalu ketuk Nomor build tujuh kali. Nyalakan **Proses debug USB** di Opsi developer.
+3. Sambungkan kabel USB dan setujui permintaan debug di layar HP. `adb devices` harus menampilkan HP dengan status `device`.
+4. Di laptop, pasang aplikasi dan teruskan port web dan penyedia login tiruan:
 
-Teruskan port-nya ke HP atau emulator, lalu isi alamat `http://localhost:8080` di aplikasi:
+   ```bash
+   adb install jentera-0.1.0.apk
+   adb reverse tcp:5173 tcp:5173
+   adb reverse tcp:9400 tcp:9400
+   ```
 
-```bash
-adb reverse tcp:8080 tcp:8080
-adb reverse tcp:9400 tcp:9400
-```
+5. Di aplikasi, isi alamat `http://localhost:5173`, lalu masuk sebagai `admin`. Peringatan "Alamat ini tidak memakai https" boleh diabaikan, karena datanya lewat kabel.
 
-Notifikasi butuh langganan push yang alamatnya bisa dibuka backend, jadi emulator tanpa Google Play services memerlukan aplikasi UnifiedPush.
+Ulangi kedua `adb reverse` setiap kali kabel dicabut atau HP dinyalakan ulang.
+
+Lewat Wi-Fi, `make mock` tidak bisa dipakai karena alamat penyedia login tiruannya selalu `localhost`.
+
+Notifikasi butuh langganan push yang alamatnya bisa dibuka backend. Emulator tanpa Google Play services memerlukan aplikasi UnifiedPush.
 
 ## Susunan kode
 
