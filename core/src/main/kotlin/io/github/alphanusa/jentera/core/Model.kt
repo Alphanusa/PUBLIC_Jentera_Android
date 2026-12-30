@@ -102,6 +102,7 @@ data class Approval(
     val status: String,
     @SerialName("rule_id") val ruleId: String? = null,
     @SerialName("decided_by") val decidedBy: Ref? = null,
+    @SerialName("decided_at") val decidedAt: Instant? = null,
     @SerialName("created_at") val createdAt: Instant,
     @SerialName("expires_at") val expiresAt: Instant,
 )
@@ -126,9 +127,6 @@ data class AuditEvent(
     val session: Ref? = null,
     val details: JsonObject = JsonObject(emptyMap()),
 )
-
-@Serializable
-data class Settings(@SerialName("sudo_confirmation") val sudoConfirmation: String)
 
 @Serializable
 data class Info(val name: String, @SerialName("api_version") val apiVersion: String)

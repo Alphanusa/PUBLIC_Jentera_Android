@@ -40,6 +40,10 @@ import org.connectbot.terminal.Terminal
 import org.connectbot.terminal.TerminalEmulatorFactory
 import org.connectbot.terminal.VTermKey
 
+// Modifiers of libvterm.
+private const val ALT = 2
+private const val CTRL = 4
+
 /** The terminal of one session: what it shows, and the link that feeds it. Close it when done. */
 class SessionTerminal(
     http: OkHttpClient,
@@ -92,7 +96,7 @@ class SessionTerminal(
     }
 
     fun key(key: Int) {
-        emulator.dispatchKey((if (alt) 2 else 0) or (if (ctrl) 4 else 0), key)
+        emulator.dispatchKey((if (alt) ALT else 0) or (if (ctrl) CTRL else 0), key)
         clearTransients()
     }
 
@@ -158,15 +162,14 @@ fun KeyBar(terminal: SessionTerminal, onPaste: () -> Unit) = Row(
     Key("Esc") { terminal.key(VTermKey.ESCAPE) }
     Key("Tab") { terminal.key(VTermKey.TAB) }
     Key("Ctrl", terminal.ctrl) { terminal.ctrl = !terminal.ctrl }
-    Key("Alt", terminal.alt) { terminal.alt = !terminal.alt }
-    Key("↑", label = "Atas") { terminal.key(VTermKey.UP) }
-    Key("↓", label = "Bawah") { terminal.key(VTermKey.DOWN) }
     Key("←", label = "Kiri") { terminal.key(VTermKey.LEFT) }
+    Key("↓", label = "Bawah") { terminal.key(VTermKey.DOWN) }
+    Key("↑", label = "Atas") { terminal.key(VTermKey.UP) }
     Key("→", label = "Kanan") { terminal.key(VTermKey.RIGHT) }
+    Key("Ctrl+C") { terminal.emulator.dispatchCharacter(CTRL, 'c'.code) }
+    Key("Alt", terminal.alt) { terminal.alt = !terminal.alt }
     Key("Tempel", onClick = onPaste)
-    for (character in "/-|~") Key("$character") {
-        terminal.emulator.dispatchCharacter(0, character.code)
-    }
+    for (character in "/-|~") Key("$character") { terminal.emulator.dispatchCharacter(0, character.code) }
 }
 
 @Composable

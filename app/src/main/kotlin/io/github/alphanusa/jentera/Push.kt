@@ -23,11 +23,11 @@ import org.unifiedpush.android.connector.data.PushMessage as RawMessage
 
 /** PushKind of the API, with what the user reads. */
 fun pushKinds() = mapOf(
-    "approval" to "Izin sudo menunggu",
-    "agent_waiting" to "AI menunggu jawaban",
-    "agent_done" to "AI selesai",
-    "agent_failed" to "AI gagal",
-    "ai_login" to "Akun AI perlu masuk lagi",
+    "approval" to "AI minta izin sudo",
+    "agent_waiting" to "AI bertanya",
+    "agent_failed" to "Tugas AI gagal",
+    "ai_login" to "Akun AI perlu login",
+    "agent_done" to "Tugas AI selesai",
 )
 
 const val EXTRA_WORKSPACE = "workspace"

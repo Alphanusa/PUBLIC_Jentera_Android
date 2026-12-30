@@ -14,16 +14,22 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material3.AlertDialog
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -36,11 +42,15 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -183,32 +193,30 @@ fun Field(
     label: String,
     value: String,
     onChange: (String) -> Unit,
-    modifier: Modifier = Modifier,
     hint: String? = null,
-    error: String? = null,
-    mono: Boolean = false,
+    wrong: String? = null,
     keyboard: KeyboardOptions = KeyboardOptions.Default,
     onDone: (() -> Unit)? = null,
-) = OutlinedTextField(
-    value,
-    onChange,
-    modifier.fillMaxWidth(),
-    textStyle = if (mono) Type.monoData else Type.body,
-    label = { Text(label, style = Type.caption) },
-    supportingText = (error ?: hint)?.let { { Text(it, style = Type.caption) } },
-    isError = error != null,
-    keyboardOptions = keyboard,
-    keyboardActions = onDone?.let { KeyboardActions { it() } } ?: KeyboardActions.Default,
-    singleLine = true,
-    shape = RectangleShape,
-    colors = OutlinedTextFieldDefaults.colors(
-        focusedContainerColor = palette.surface,
-        unfocusedContainerColor = palette.surface,
-        errorContainerColor = palette.surface,
-        unfocusedBorderColor = palette.border,
-        cursorColor = palette.brand,
-    ),
-)
+) = Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Text(label, style = Type.label)
+    BasicTextField(
+        value,
+        onChange,
+        Modifier.fillMaxWidth().semantics { contentDescription = label; if (wrong != null) error(wrong) },
+        textStyle = Type.monoData.copy(color = palette.text),
+        keyboardOptions = keyboard,
+        keyboardActions = onDone?.let { KeyboardActions { it() } } ?: KeyboardActions.Default,
+        singleLine = true,
+        cursorBrush = SolidColor(palette.brand),
+    ) { input ->
+        Box(
+            Modifier.heightIn(min = 48.dp).background(palette.surface).background(palette.bg.copy(alpha = 0.4f))
+                .border(1.dp, if (wrong != null) palette.danger else palette.border).padding(horizontal = 12.dp),
+            Alignment.CenterStart,
+        ) { input() }
+    }
+    (wrong ?: hint)?.let { Text(it, style = Type.caption, color = if (wrong != null) palette.danger else palette.textSecondary) }
+}
 
 /** Runs one request at a time and keeps its error for the screen. */
 class Action(private val scope: CoroutineScope) {
@@ -253,24 +261,77 @@ fun Confirm(
     onConfirm: suspend () -> Unit,
 ) {
     val action = rememberAction()
-    AlertDialog(
-        onDismissRequest = { if (!action.busy) onClose() },
-        confirmButton = {
+    Sheet(title, onClose) {
+        Muted(text)
+        ErrorNotice(action)
+        ButtonRow {
             Button(label, icon, kind = if (danger) Kind.DANGER else Kind.PRIMARY, busy = action.busy) {
                 action.run { onConfirm(); onClose() }
             }
-        },
-        dismissButton = { Button("Batal", R.drawable.ic_close, kind = Kind.GHOST, enabled = !action.busy, onClick = onClose) },
-        title = { Text(title, style = Type.headingL) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Muted(text)
-                ErrorNotice(action)
-            }
-        },
-        shape = RectangleShape,
-        containerColor = palette.surface,
-    )
+            Button("Batal", R.drawable.ic_close, kind = Kind.GHOST, onClick = onClose)
+        }
+    }
+}
+
+/** Rises from the bottom, within reach of a thumb. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun Sheet(title: String, onClose: () -> Unit, content: @Composable ColumnScope.() -> Unit) = ModalBottomSheet(
+    onClose,
+    sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+    shape = RectangleShape,
+    containerColor = palette.surface,
+    contentColor = palette.text,
+    dragHandle = null,
+) {
+    Column(Modifier.verticalScroll(rememberScrollState()).padding(20.dp), Arrangement.spacedBy(16.dp)) {
+        Heading(title)
+        content()
+    }
+}
+
+/** One of many, such as a server. */
+@Composable
+fun <T> Select(label: String, options: List<T>, picked: T?, name: (T) -> String, hint: String? = null, onPick: (T) -> Unit) =
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        var open by remember { mutableStateOf(false) }
+        Text(label, style = Type.label)
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 48.dp).background(palette.bg).border(1.dp, palette.border)
+                .clickable(onClickLabel = "Pilih", role = Role.DropdownList) { open = true }.padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(picked?.let(name).orEmpty(), Modifier.weight(1f), style = Type.monoData)
+            Glyph(R.drawable.ic_keyboard_arrow_down, tint = palette.textSecondary)
+        }
+        DropdownMenu(open, { open = false }, shape = RectangleShape, containerColor = palette.surface) {
+            for (option in options) DropdownMenuItem({ Text(name(option), style = Type.monoData) }, { open = false; onPick(option) })
+        }
+        if (hint != null) Caption(hint)
+    }
+
+/** An empty place, and what will appear in it. */
+@Composable
+fun Empty(@DrawableRes icon: Int, title: String, text: String) = Panel {
+    Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) {
+        Glyph(icon, 24.dp, palette.textSecondary)
+        Text(title, style = Type.bodyMedium)
+        Text(text, style = Type.body, color = palette.textSecondary, textAlign = TextAlign.Center)
+    }
+}
+
+/** On or off, in the square shape of the design. */
+@Composable
+fun Toggle(label: String, on: Boolean, onChange: (Boolean) -> Unit) = Row(
+    Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(on, role = Role.Switch, onValueChange = onChange),
+    Arrangement.spacedBy(12.dp),
+    Alignment.CenterVertically,
+) {
+    Box(
+        Modifier.size(36.dp, 20.dp).background(if (on) palette.brand else palette.border).padding(2.dp),
+        if (on) Alignment.CenterEnd else Alignment.CenterStart,
+    ) { Box(Modifier.size(16.dp).background(if (on) palette.brandOn else palette.textSecondary)) }
+    Text(label, style = Type.body)
 }
 
 /** A choice with an explanation, one of several. */

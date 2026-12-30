@@ -10,20 +10,17 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -39,7 +36,6 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -62,8 +58,8 @@ fun Root(model: AppModel) {
         Aurora()
         val current = connected
         when {
-            workspace == null || route == Route.AddWorkspace -> ConnectScreen(model, null, canCancel = workspace != null)
-            current == null || current.workspace.id != workspace.id -> ConnectScreen(model, workspace, canCancel = saved.workspaces.size > 1)
+            workspace == null || route == Route.AddWorkspace -> ConnectScreen(model, null)
+            current == null || current.workspace.id != workspace.id -> ConnectScreen(model, workspace)
             // Nothing of one workspace may stay on screen in another.
             else -> key(current) { Inside(model, current, route) }
         }
@@ -94,24 +90,46 @@ private fun Inside(model: AppModel, connected: Connected, route: Route) {
             BottomBar(model, route)
         }
     }
+    AskToNotify(model)
 }
 
-/** The page body: scrolls, with the notices that belong on every page on top. */
+/** Whether the connection has been gone for longer than a normal reconnect takes. */
 @Composable
-fun Page(model: AppModel, connected: Connected, state: LiveState, content: @Composable ColumnScope.() -> Unit) = Column(
+fun rememberLost(connected: Connected): Boolean {
+    val connection by connected.live.socket.connection.collectAsState()
+    val lost by produceState(false, connection == Connection.OPEN) {
+        value = false
+        if (connection == Connection.OPEN) return@produceState
+        delay(3.seconds)
+        value = true
+    }
+    return lost
+}
+
+/** The page body: scrolls, with what belongs on every page on top. */
+@Composable
+fun Page(
+    model: AppModel,
+    connected: Connected,
+    state: LiveState,
+    /** False for a page that also makes sense without a connection. */
+    live: Boolean = true,
+    content: @Composable ColumnScope.() -> Unit,
+) = Column(
     Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
     Arrangement.spacedBy(16.dp),
 ) {
     Results(model)
-    if (state.failure != null && !state.loaded) Notice(state.failure!!, Tone.DANGER)
-    else {
-        val connection by connected.live.socket.connection.collectAsState()
-        val lost by produceState(false, connection) {
-            // Reconnecting after the app comes back is normal and takes a moment.
-            delay(3.seconds)
-            value = connection != Connection.OPEN
+    if (live) {
+        val retry = connected.live.socket::retryNow
+        if (state.failure != null && !state.loaded) {
+            Empty(R.drawable.ic_cloud_off, "${connected.workspace.name} tidak bisa dihubungi", "${state.failure} Terminal di server tidak ikut berhenti.")
+            Button("Coba lagi", R.drawable.ic_refresh, onClick = retry)
+            return@Column
         }
-        if (lost) Notice("Koneksi ke Jentera putus", Tone.WARNING, text = "Yang tampil di sini bisa sudah berubah. Jentera menyambung lagi sendiri.")
+        if (rememberLost(connected)) Notice("Koneksi ke ${connected.workspace.name} putus", Tone.WARNING, text = "Yang tampil di sini bisa sudah berubah. Jentera menyambung lagi sendiri.") {
+            Button("Coba sekarang", R.drawable.ic_refresh, kind = Kind.GHOST, onClick = retry)
+        }
     }
     content()
 }
@@ -131,12 +149,15 @@ fun PageHead(title: String, subtitle: String? = null) = Column(verticalArrangeme
 
 /** The bar of a screen that covers the tabs. */
 @Composable
-fun DetailBar(title: String, onBack: () -> Unit, icon: Int = R.drawable.ic_arrow_back, actions: @Composable () -> Unit = {}) = Row(
-    Modifier.fillMaxWidth().background(palette.surface).statusBarsPadding().height(56.dp).padding(horizontal = 4.dp),
+fun DetailBar(title: String, onBack: () -> Unit, subtitle: String? = null, icon: Int = R.drawable.ic_arrow_back, actions: @Composable () -> Unit = {}) = Row(
+    Modifier.fillMaxWidth().background(palette.surface).statusBarsPadding().heightIn(min = 56.dp).padding(horizontal = 4.dp),
     verticalAlignment = Alignment.CenterVertically,
 ) {
     ToolButton(icon, "Kembali", onClick = onBack)
-    Text(title, Modifier.weight(1f), style = Type.headingL, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    Column(Modifier.weight(1f)) {
+        Text(title, style = if (subtitle == null) Type.headingL else Type.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (subtitle != null) Text(subtitle, style = Type.caption, color = palette.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
     actions()
 }
 
@@ -148,54 +169,47 @@ fun Brand() = Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalA
     Text("Jentera", style = Type.headingL)
 }
 
+/** Which workspace is on screen, a way to another, and what waits in this one. */
 @Composable
 private fun TopBar(model: AppModel, connected: Connected, state: LiveState) = Row(
     Modifier.fillMaxWidth().background(palette.glass).statusBarsPadding().height(56.dp).padding(horizontal = 16.dp),
     Arrangement.spacedBy(12.dp),
     Alignment.CenterVertically,
 ) {
-    Brand()
-    Spacer(Modifier.weight(1f))
+    var choosing by remember { mutableStateOf(false) }
+    Row(
+        Modifier.weight(1f).height(48.dp).clickable(onClickLabel = "Ganti workspace", role = Role.Button) { choosing = true },
+        Arrangement.spacedBy(8.dp),
+        Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(10.dp).background(palette.brand))
+        Text(connected.workspace.name, Modifier.weight(1f, fill = false), style = Type.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Glyph(R.drawable.ic_keyboard_arrow_down, tint = palette.textSecondary)
+    }
     val waiting = pending(connected, state).size
-    if (waiting > 0) Box(Modifier.clickable(role = Role.Button) { model.open(Route.Approvals) }.padding(vertical = 8.dp)) {
+    if (rememberLost(connected)) Badge("Terputus", Tone.WARNING)
+    else if (waiting > 0) Box(Modifier.clickable(role = Role.Button) { model.open(Route.Approvals) }.padding(vertical = 12.dp)) {
         Badge("$waiting izin menunggu", Tone.WARNING)
     }
-    WorkspaceMenu(model, connected)
+    if (choosing) WorkspaceSheet(model, waiting) { choosing = false }
 }
 
-/** Which Jentera is on screen, and a way to another. */
 @Composable
-private fun WorkspaceMenu(model: AppModel, connected: Connected) = Box {
+private fun WorkspaceSheet(model: AppModel, waiting: Int, onClose: () -> Unit) = Sheet("Workspace", onClose) {
     val saved by model.saved.collectAsState()
-    var open by remember { mutableStateOf(false) }
-    Box(
-        Modifier.size(40.dp).background(palette.brandSubtle).clickable(onClickLabel = "Ganti workspace", role = Role.Button) { open = true },
-        Alignment.Center,
-    ) { Text(initials(connected.workspace.me.name), style = Type.label, color = palette.brand) }
-    DropdownMenu(open, { open = false }, shape = RectangleShape, containerColor = palette.surface) {
-        for (workspace in saved.workspaces) DropdownMenuItem(
-            text = {
-                Column {
-                    Text(workspace.name, style = Type.bodyMedium)
-                    Caption("${workspace.me.name}, ${hostOf(workspace)}")
-                }
-            },
-            onClick = { open = false; model.use(workspace.id) },
-            leadingIcon = {
-                if (workspace.id == saved.active) Glyph(R.drawable.ic_check, tint = palette.brand) else Spacer(Modifier.size(18.dp))
-            },
-        )
-        DropdownMenuItem(
-            text = { Text("Tambah workspace", style = Type.bodyMedium) },
-            onClick = { open = false; model.open(Route.AddWorkspace) },
-            leadingIcon = { Glyph(R.drawable.ic_add) },
-        )
+    for (workspace in saved.workspaces) {
+        val open = workspace.id == saved.active
+        // Only the open workspace is connected, so nothing is known about the others.
+        val detail = when {
+            workspace.token == null -> "Login sudah berakhir"
+            !open -> hostOf(workspace)
+            waiting > 0 -> "$waiting izin menunggu"
+            else -> "Tidak ada yang menunggu"
+        }
+        Choice(R.drawable.ic_hub, workspace.name, detail, open) { onClose(); model.use(workspace.id) }
     }
+    Button("Tambah workspace", R.drawable.ic_add) { onClose(); model.open(Route.AddWorkspace) }
 }
-
-fun initials(name: String) = name.split(' ').filter { it.isNotEmpty() }.let { words ->
-    if (words.size > 1) "${words[0].first()}${words[1].first()}" else name.take(2)
-}.uppercase()
 
 fun hostOf(workspace: Workspace) = workspace.address.removePrefix("https://").trimEnd('/')
 
@@ -254,10 +268,3 @@ fun pending(connected: Connected, state: LiveState): List<Approval> {
     val now = rememberNow(connected)
     return state.approvals.values.filter { isPending(it, now) }.sortedBy { it.expiresAt }
 }
-
-@Composable
-fun Centered(content: @Composable ColumnScope.() -> Unit) = Column(
-    Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(24.dp),
-    Arrangement.spacedBy(24.dp, Alignment.CenterVertically),
-    content = content,
-)

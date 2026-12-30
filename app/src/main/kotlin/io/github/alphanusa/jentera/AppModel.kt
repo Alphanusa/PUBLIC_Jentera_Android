@@ -142,20 +142,28 @@ class AppModel(application: Application) : AndroidViewModel(application) {
     // Signing in
 
     /** Null when the browser is opening, else what is wrong with the address. */
-    suspend fun signIn(typed: String): String? {
+    suspend fun signIn(typed: String, name: String): String? {
         val address = parseAddress(typed) ?: return "Alamat ini tidak bisa dibaca. Contoh: jentera.perusahaan.com"
         if (!isSafeAddress(address)) return "Pakai https. Lewat http, login kamu bisa dibaca orang lain di jaringan."
         val api = Api(address, app.http)
-        val name = try {
-            api.info().name
+        val shown = try {
+            // Two servers may both call themselves Jentera.
+            val own = api.info().name
+            name.trim().ifEmpty { if (saved.value.workspaces.any { it.name == own }) address.host else own }
         } catch (e: IOException) {
             return messageOf(e)
         }
-        val attempt = LoginAttempt()
-        app.store.update { it.copy(pending = PendingLogin(address.toString(), name, attempt)) }
-        browser.value = attempt.url(api, deviceName())
+        app.store.update { it.copy(pending = PendingLogin(address.toString(), shown, LoginAttempt())) }
+        openLogin()
         return null
     }
+
+    fun openLogin() {
+        val pending = saved.value.pending ?: return
+        browser.value = pending.attempt.url(Api(pending.address.toHttpUrl(), app.http), deviceName())
+    }
+
+    fun cancelLogin() = app.store.update { it.copy(pending = null) }
 
     fun onIntent(intent: Intent) {
         val callback = intent.dataString?.let(::parseCallback)
@@ -255,15 +263,12 @@ class AppModel(application: Application) : AndroidViewModel(application) {
 
     // Sudo requests
 
-    /** True once answered, false when the browser opens for a verification first. */
-    suspend fun answer(connected: Connected, approval: Approval, allow: Boolean, always: Boolean): Boolean {
-        val answered = if (allow) {
-            connected.api.approve(approval.id, always) { browser.value = it }
-        } else {
-            connected.api.deny(approval.id)
-        }
+    /** Null once answered, else the address where the user has to verify first. */
+    suspend fun answer(connected: Connected, approval: Approval, allow: Boolean, always: Boolean): String? {
+        var verify: String? = null
+        val answered = if (allow) connected.api.approve(approval.id, always) { verify = it } else connected.api.deny(approval.id)
         answered?.let(connected.live::put)
-        return answered != null
+        return verify
     }
 }
 

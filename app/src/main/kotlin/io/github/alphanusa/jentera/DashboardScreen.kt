@@ -11,10 +11,13 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -25,7 +28,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
-import io.github.alphanusa.jentera.core.AuditEvent
 import io.github.alphanusa.jentera.core.LiveState
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -36,22 +38,25 @@ fun DashboardScreen(model: AppModel, connected: Connected, state: LiveState) = P
     var opening by remember { mutableStateOf(false) }
     var stopping by remember { mutableStateOf(false) }
 
-    PageHead(if (waiting.isEmpty()) "Dashboard" else "${waiting.size} izin menunggu kamu")
+    PageHead(if (waiting.isEmpty()) "Dashboard" else "${waiting.size} izin menunggu kamu", "Di workspace ${connected.workspace.name}")
     EmergencyNotice(model, connected, state)
+    for ((index, approval) in waiting.take(4).withIndex()) Panel(border = palette.warning, onClick = { model.open(Route.ApprovalDetail(approval.id)) }) {
+        Text("${approval.server.name} minta izin sudo", style = Type.bodyMedium)
+        Caption(approval.reason.ifEmpty { "AI tidak memberi alasan." })
+        Button("Periksa dan jawab", R.drawable.ic_visibility, kind = if (index == 0) Kind.PRIMARY else Kind.SECONDARY) {
+            model.open(Route.ApprovalDetail(approval.id))
+        }
+    }
     if (connected.can("session:control")) FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Button("Buka terminal", R.drawable.ic_add) { opening = true }
         if (!state.emergency.stopped) Button("Hentikan semua AI", R.drawable.ic_stop_circle, kind = Kind.GHOST) { stopping = true }
     }
-    NotificationsOff(model)
-    for (approval in waiting.take(4)) ApprovalCard(model, approval, open = true) {
-        Button("Lihat permintaan", R.drawable.ic_visibility, kind = Kind.PRIMARY) { model.open(Route.ApprovalDetail(approval.id)) }
-    }
-    if (state.loaded) Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+    if (state.loaded) Row(Modifier.height(IntrinsicSize.Min), Arrangement.spacedBy(16.dp)) {
         if (connected.can("session:read")) Metric(
             "Sesi aktif",
             "${running.size}",
             "${running.count { it.control.holder?.id == connected.workspace.me.id }} kamu kendalikan",
-            Modifier.weight(1f),
+            Modifier.weight(1f).fillMaxHeight(),
         ) { model.open(Route.Tab.SESSIONS) }
         if (connected.can("server:read")) {
             val away = state.servers.values.filter { it.status != "connected" && it.status != "disabled" }.map { it.name }
@@ -63,19 +68,13 @@ fun DashboardScreen(model: AppModel, connected: Connected, state: LiveState) = P
                     state.servers.isEmpty() -> "Belum ada server"
                     else -> "Semua terhubung"
                 },
-                Modifier.weight(1f),
+                Modifier.weight(1f).fillMaxHeight(),
             ) { model.open(Route.Tab.SERVERS) }
         }
     }
-    if (connected.can("session:read")) Panel {
-        var events by remember { mutableStateOf<List<AuditEvent>?>(null) }
-        val loading = rememberAction()
-        LaunchedEffect(Unit) { loading.run { events = connected.api.audit(1).data.take(5) } }
-        Heading("Aktivitas terakhir")
-        ErrorNotice(loading)
-        events?.forEach { AuditRow(it) }
-        if (events?.isEmpty() == true) Muted("Belum ada aktivitas.")
-        Button("Buka audit", R.drawable.ic_history, kind = Kind.GHOST) { model.open(Route.Tab.AUDIT) }
+    if (running.isNotEmpty()) Panel {
+        Heading("Sesi berjalan")
+        for (session in running.sortedByDescending { it.lastActivityAt }.take(5)) SessionRow(model, session, "di ${session.server.name}")
     }
 
     if (opening) OpenTerminal(model, connected, state) { opening = false }
@@ -146,17 +145,32 @@ fun rememberNotificationsEnabled(): Boolean {
     return enabled
 }
 
+/** Turns notifications on. Null when they already are, or when this phone cannot get them. */
 @Composable
-fun NotificationsOff(model: AppModel) {
+fun rememberNotificationSwitch(model: AppModel): (() -> Unit)? {
     val context = LocalContext.current
-    if (rememberNotificationsEnabled() || !remember { Push.available(context) }) return
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
-        // Android asks only twice. After that the answer is only in the system settings.
+        // Android asks only twice. After that the switch is only in the system settings.
         if (allowed) model.registerPush() else openNotificationSettings(context)
     }
-    Notice("Notifikasi masih mati", Tone.INFO, text = "Nyalakan supaya HP ini memberi tahu saat AI meminta izin sudo.") {
-        Button("Nyalakan notifikasi", R.drawable.ic_notifications) {
-            if (Build.VERSION.SDK_INT >= 33) ask.launch(Manifest.permission.POST_NOTIFICATIONS) else openNotificationSettings(context)
+    if (rememberNotificationsEnabled() || !remember { Push.available(context) }) return null
+    return {
+        if (Build.VERSION.SDK_INT >= 33) ask.launch(Manifest.permission.POST_NOTIFICATIONS) else openNotificationSettings(context)
+    }
+}
+
+/** Asked once, on the first screen after signing in. */
+@Composable
+fun AskToNotify(model: AppModel) {
+    val saved by model.saved.collectAsState()
+    val turnOn = rememberNotificationSwitch(model)
+    if (saved.askedToNotify || turnOn == null) return
+    val asked = { model.app.store.update { it.copy(askedToNotify = true) } }
+    Sheet("Beri tahu saat AI minta izin?", asked) {
+        Muted("Tanpa notifikasi, izin bisa kedaluwarsa sebelum kamu lihat. Isi command tidak ditampilkan di notifikasi.")
+        ButtonRow {
+            Button("Nyalakan", R.drawable.ic_notifications, kind = Kind.PRIMARY) { turnOn(); asked() }
+            Button("Nanti", R.drawable.ic_close, kind = Kind.GHOST, onClick = asked)
         }
     }
 }

@@ -70,11 +70,12 @@ class Api(val base: HttpUrl, private val http: OkHttpClient, private val token: 
 
     suspend fun session(id: String): Session = get("v1/sessions/$id", serializer())
 
-    suspend fun openSession(serverId: String, name: String, workingDirectory: String = ""): Session =
+    suspend fun openSession(serverId: String, name: String, workingDirectory: String = "", purpose: String = ""): Session =
         send("POST", "v1/sessions", buildJsonObject {
             put("server_id", serverId)
             put("name", name)
             if (workingDirectory.isNotEmpty()) put("working_directory", workingDirectory)
+            if (purpose.isNotEmpty()) put("purpose", purpose)
         })
 
     suspend fun control(id: String, action: String): Session =
@@ -85,6 +86,9 @@ class Api(val base: HttpUrl, private val http: OkHttpClient, private val token: 
 
     suspend fun pendingApprovals(): List<Approval> =
         get("v1/approvals", serializer(), mapOf("status" to "pending", "size" to "1000"))
+
+    /** The newest first, whatever their status. */
+    suspend fun recentApprovals(): List<Approval> = get("v1/approvals", serializer(), mapOf("size" to "20"))
 
     suspend fun approval(id: String): Approval = get("v1/approvals/$id", serializer())
     suspend fun deny(id: String): Approval = send("POST", "v1/approvals/$id/deny")
@@ -104,8 +108,6 @@ class Api(val base: HttpUrl, private val http: OkHttpClient, private val token: 
 
     suspend fun rules(): List<ApprovalRule> = get("v1/approval-rules", serializer())
     suspend fun revokeRule(id: String) = send<Unit>("DELETE", "v1/approval-rules/$id")
-
-    suspend fun settings(): Settings = get("v1/settings", serializer())
 
     suspend fun emergency(): Emergency = get("v1/emergency", serializer())
     suspend fun stopAi(): Emergency = send("POST", "v1/emergency/stop", JsonObject(emptyMap()))

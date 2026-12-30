@@ -42,8 +42,10 @@ data class Saved(
     val workspaces: List<Workspace> = emptyList(),
     val active: String? = null,
     val pending: PendingLogin? = null,
-    /** Every kind that the user did not turn off. */
-    val pushKinds: Set<String> = pushKinds().keys,
+    /** Good news waits until the user looks, unless they ask for it. */
+    val pushKinds: Set<String> = pushKinds().keys - "agent_done",
+    /** Whether the app asked to turn on notifications. It asks once; the settings offer it later. */
+    val askedToNotify: Boolean = false,
 ) {
     fun find(id: String?) = workspaces.find { it.id == id }
     fun with(workspace: Workspace) = copy(workspaces = workspaces.map { if (it.id == workspace.id) workspace else it })

@@ -1,8 +1,10 @@
 package io.github.alphanusa.jentera
 
 import io.github.alphanusa.jentera.core.Approval
+import io.github.alphanusa.jentera.core.Me
 import io.github.alphanusa.jentera.core.Server
 import io.github.alphanusa.jentera.core.Session
+import java.time.format.DateTimeFormatter
 
 // The same words as the web app, in src/lib/labels.ts of PUBLIC_Jentera_FE.
 
@@ -41,13 +43,22 @@ fun endedReason(session: Session): String = when (session.endedReason) {
     else -> ""
 }
 
-fun outcome(approval: Approval): Look {
-    val by = approval.decidedBy?.let { " oleh ${it.name}" }.orEmpty()
+private val time = DateTimeFormatter.ofPattern("HH.mm")
+
+/** How a request ended, as [me] reads it. */
+fun outcome(approval: Approval, me: Me): Look {
+    val at = approval.decidedAt?.local(time).orEmpty()
+    fun decided(mine: String, others: String) = when (val by = approval.decidedBy) {
+        null -> others
+        else -> if (by.id == me.id) "Kamu $mine $at" else "$others ${by.name} $at"
+    }.trim()
     return when (approval.status) {
-        "approved" -> Look(if (approval.ruleId != null) "Diizinkan oleh izin permanen" else "Diizinkan$by", Tone.SUCCESS, R.drawable.ic_check)
-        "denied" -> Look("Ditolak$by", Tone.DANGER, R.drawable.ic_close)
+        "approved" ->
+            if (approval.ruleId != null) Look("Diizinkan oleh izin permanen", Tone.SUCCESS, R.drawable.ic_check)
+            else Look(decided("izinkan", "Diizinkan"), Tone.SUCCESS, R.drawable.ic_check)
+        "denied" -> Look(decided("tolak", "Ditolak") + ", tidak dijalankan", Tone.DANGER, R.drawable.ic_close)
         "cancelled" -> Look("Dibatalkan oleh peminta", Tone.NEUTRAL, R.drawable.ic_close)
-        else -> Look("Kedaluwarsa, tidak dijalankan", Tone.NEUTRAL, R.drawable.ic_schedule)
+        else -> Look("Kedaluwarsa, AI harus minta lagi", Tone.NEUTRAL, R.drawable.ic_timer_off)
     }
 }
 

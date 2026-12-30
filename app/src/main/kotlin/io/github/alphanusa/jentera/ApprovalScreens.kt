@@ -20,6 +20,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.alphanusa.jentera.core.Approval
 import io.github.alphanusa.jentera.core.ApprovalRule
@@ -38,21 +39,10 @@ private val dateAndTime = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDI
 
 fun Instant.local(format: DateTimeFormatter): String = format.withZone(ZoneId.systemDefault()).format(toJavaInstant())
 
-/** The first look at a request, on the dashboard and in the list. */
-@Composable
-fun ApprovalCard(model: AppModel, approval: Approval, open: Boolean, content: @Composable () -> Unit = {}) = Panel(
-    border = if (open) palette.warning else palette.border,
-    onClick = { model.open(Route.ApprovalDetail(approval.id)) },
-) {
-    Text("${approval.server.name} minta izin sudo", style = Type.bodyMedium)
-    Command(approval.command)
-    Caption(approval.reason.ifEmpty { "AI tidak memberi alasan." })
-    content()
-}
-
 @Composable
 fun ApprovalsScreen(model: AppModel, connected: Connected, state: LiveState) = Page(model, connected, state) {
     val now = rememberNow(connected)
+    val me = connected.workspace.me
     val waiting = state.approvals.values.count { isPending(it, now) }
     PageHead("Permintaan izin", if (waiting > 0) "$waiting menunggu jawaban, dari semua server" else "Tidak ada yang menunggu")
     if (!connected.can("session:read")) {
@@ -63,18 +53,35 @@ fun ApprovalsScreen(model: AppModel, connected: Connected, state: LiveState) = P
     // that is already on its way.
     for (approval in state.approvals.values) {
         val open = isPending(approval, now)
-        ApprovalCard(model, approval, open) {
+        Panel(border = if (open) palette.warning else palette.border, onClick = { model.open(Route.ApprovalDetail(approval.id)) }) {
+            Text("${approval.server.name} minta izin sudo", style = Type.bodyMedium)
+            Command(approval.command)
+            Caption(approval.reason.ifEmpty { "AI tidak memberi alasan." })
             if (open) {
                 Meta("Kedaluwarsa dalam", countdown(approval.expiresAt - now))
                 Button(if (connected.can("sudo:approve")) "Periksa dan jawab" else "Lihat", R.drawable.ic_visibility) {
                     model.open(Route.ApprovalDetail(approval.id))
                 }
             } else {
-                Status(outcome(approval))
+                Status(outcome(approval, me))
             }
         }
     }
-    if (state.loaded && state.approvals.isEmpty()) Panel { Muted("Permintaan sudo dari server akan muncul di sini.") }
+
+    var answered by remember { mutableStateOf(emptyList<Approval>()) }
+    val loading = rememberAction()
+    LaunchedEffect(Unit) { loading.run { answered = connected.api.recentApprovals().filter { it.status != "pending" } } }
+    ErrorNotice(loading)
+    val earlier = answered.filter { it.id !in state.approvals }
+    if (earlier.isNotEmpty()) Heading("Sudah dijawab")
+    for (approval in earlier) Panel(onClick = { model.open(Route.ApprovalDetail(approval.id)) }) {
+        Text(approval.command, style = Type.monoCode, maxLines = 3, overflow = TextOverflow.Ellipsis)
+        Status(outcome(approval, me))
+        Caption("${approval.server.name}, ${approval.createdAt.local(dateAndTime)}")
+    }
+    if (state.loaded && state.approvals.isEmpty() && earlier.isEmpty()) {
+        Empty(R.drawable.ic_check_circle, "Belum ada permintaan", "Permintaan sudo dari server akan muncul di sini.")
+    }
     Rules(connected)
 }
 
@@ -130,13 +137,14 @@ fun ApprovalScreen(model: AppModel, connected: Connected, state: LiveState, id: 
     var always by remember(id) { mutableStateOf(false) }
     val now = rememberNow(connected)
     val open = approval != null && isPending(approval, now)
+    var verify by remember(id) { mutableStateOf<String?>(null) }
     val answer = { allowed: Boolean ->
         allow = allowed
-        action.run { model.answer(connected, approval!!, allowed, allowed && always) }
+        action.run { verify = model.answer(connected, approval!!, allowed, allowed && always) }
     }
 
     Column(Modifier.fillMaxSize()) {
-        DetailBar(approval?.let { "${it.server.name} minta izin sudo" } ?: "Permintaan izin", model::back, R.drawable.ic_close)
+        DetailBar(approval?.let { "${it.server.name} minta izin sudo" } ?: "Permintaan izin", model::back, icon = R.drawable.ic_close)
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp), Arrangement.spacedBy(16.dp)) {
             Results(model)
             ErrorNotice(action)
@@ -157,13 +165,13 @@ fun ApprovalScreen(model: AppModel, connected: Connected, state: LiveState, id: 
                 Meta("Server", approval.server.name)
                 approval.session?.let { Meta(sessionLabel(approval), it.name) }
                 Meta("Diminta user", approval.username)
-                if (open) Meta("Kedaluwarsa dalam", countdown(approval.expiresAt - now))
             }
+            if (open) Status(Look("Kedaluwarsa dalam ${countdown(approval.expiresAt - now)}", Tone.WARNING, R.drawable.ic_schedule))
             approval.session?.let { session ->
                 Button("Lihat terminalnya", R.drawable.ic_terminal, kind = Kind.GHOST) { model.open(Route.SessionDetail(session.id)) }
             }
             when {
-                !open -> Status(outcome(approval))
+                !open -> Status(outcome(approval, connected.workspace.me))
                 !connected.can("sudo:approve") -> Caption("Akunmu tidak punya izin menjawab permintaan ini.")
                 approval.canAlwaysAllow -> {
                     Choice(R.drawable.ic_looks_one, "Sekali ini saja", "Permintaan berikutnya tetap bertanya ke kamu", !always, !action.busy) { always = false }
@@ -182,25 +190,45 @@ fun ApprovalScreen(model: AppModel, connected: Connected, state: LiveState, id: 
             Modifier.fillMaxWidth().background(palette.surface).border(1.dp, palette.border).navigationBarsPadding()
                 .padding(horizontal = 16.dp, vertical = 12.dp),
         ) {
+            val suspicious = suspicious(approval)
+            val yes = @Composable {
+                Button(
+                    if (always) "Selalu izinkan" else "Izinkan sekali", R.drawable.ic_check,
+                    kind = if (suspicious) Kind.SECONDARY else Kind.PRIMARY, enabled = !action.busy || allow, busy = action.busy && allow,
+                ) { answer(true) }
+            }
+            // The easy answer to a request with a warning is no.
+            if (!suspicious) yes()
             Button(
-                if (always) "Selalu izinkan" else "Izinkan sekali",
-                R.drawable.ic_check,
-                kind = Kind.PRIMARY,
-                enabled = !action.busy || allow,
-                busy = action.busy && allow,
-            ) { answer(true) }
-            Button("Tolak", R.drawable.ic_close, enabled = !action.busy || !allow, busy = action.busy && !allow) { answer(false) }
+                "Tolak", R.drawable.ic_close,
+                kind = if (suspicious) Kind.PRIMARY else Kind.SECONDARY, enabled = !action.busy || !allow, busy = action.busy && !allow,
+            ) { answer(false) }
+            if (suspicious) yes()
+        }
+    }
+
+    verify?.let { address ->
+        Sheet("Pastikan ini kamu", { verify = null }) {
+            Muted("Izin sudo butuh verifikasi ulang. Browser terbuka sebentar, lalu izinnya langsung dikirim.")
+            approval?.let { Command(it.command) }
+            ButtonRow {
+                Button("Verifikasi", R.drawable.ic_fingerprint, kind = Kind.PRIMARY) { model.browser.value = address; verify = null }
+                Button("Batal", R.drawable.ic_close, kind = Kind.GHOST) { verify = null }
+            }
         }
     }
 }
 
+private fun mismatched(approval: Approval) = approval.session != null && approval.sessionCheck == "mismatch"
+
+private fun suspicious(approval: Approval) = mismatched(approval) || approval.hasHiddenCharacters || approval.writableArgs.isNotEmpty()
+
 @Composable
 private fun Warnings(approval: Approval) {
-    val session = approval.session
-    if (session != null && approval.sessionCheck == "mismatch") Notice(
+    if (mismatched(approval)) Notice(
         "Asal sesinya tidak cocok",
         Tone.WARNING,
-        text = "Permintaan ini mengaku dari ${session.name}, tetapi login SSH-nya berbeda. Cek terminalnya sebelum mengizinkan.",
+        text = "Permintaan ini mengaku dari ${approval.session?.name}, tetapi login SSH-nya berbeda. Cek terminalnya sebelum mengizinkan.",
     )
     if (approval.hasHiddenCharacters) Notice(
         "Command ini berisi karakter tersembunyi",

@@ -9,15 +9,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.AlertDialog
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -29,9 +26,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -49,79 +46,76 @@ import java.time.format.DateTimeFormatter
 @Composable
 fun SessionsScreen(model: AppModel, connected: Connected, state: LiveState) = Page(model, connected, state) {
     var opening by remember { mutableStateOf(false) }
-    PageHead("Sesi", "Terminal yang kamu dan AI buka")
+    PageHead("Sesi", "Terminal milikmu dan milik AI")
     if (!connected.can("session:read")) {
         Notice("Akunmu tidak punya izin melihat sesi", Tone.WARNING, text = "Izin yang dibutuhkan: session:read.")
         return@Page
     }
-    if (connected.can("session:control")) Button("Buka terminal", R.drawable.ic_add) { opening = true }
     val sessions = state.sessions.values.sortedByDescending { it.createdAt }
     val groups = sessions.filter { it.status != "ended" }.groupBy { it.server }.toSortedMap(compareBy({ it.name }, { it.id }))
-    for ((server, items) in groups) SessionGroup(model, connected, server.name, R.drawable.ic_dns, items)
-    if (state.loaded && groups.isEmpty()) Panel { Muted("Belum ada terminal yang berjalan.") }
+    if (state.loaded && groups.isEmpty()) Empty(R.drawable.ic_terminal, "Belum ada sesi", "Sesi yang dibuka AI atau kamu tampil di sini.")
+    if (connected.can("session:control")) Button("Buka terminal", R.drawable.ic_add, kind = Kind.PRIMARY) { opening = true }
+    val now = rememberNow(connected)
+    for ((server, items) in groups) SessionGroup(server.name, R.drawable.ic_dns, items.size) {
+        for (session in items) SessionRow(model, session, age(now - session.lastActivityAt))
+    }
     val ended = sessions.filter { it.status == "ended" }
-    if (ended.isNotEmpty()) SessionGroup(model, connected, "Sudah berakhir", R.drawable.ic_history, ended)
+    if (ended.isNotEmpty()) SessionGroup("Sudah berakhir", R.drawable.ic_history, ended.size) {
+        for (session in ended) SessionRow(model, session, session.server.name)
+    }
     if (opening) OpenTerminal(model, connected, state) { opening = false }
 }
 
 @Composable
-private fun SessionGroup(model: AppModel, connected: Connected, title: String, icon: Int, sessions: List<Session>) = Column {
-    val now = rememberNow(connected)
-    Row(Modifier.padding(vertical = 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+private fun SessionGroup(title: String, icon: Int, count: Int, content: @Composable () -> Unit) = Panel {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         Glyph(icon, tint = palette.textSecondary)
         Text(title, Modifier.weight(1f), style = Type.bodyMedium)
-        Text("${sessions.size}", style = Type.monoCaption, color = palette.textSecondary)
+        Text("$count", style = Type.monoCaption, color = palette.textSecondary)
     }
-    for (session in sessions) Row(
-        Modifier.fillMaxWidth().clickable(role = Role.Button) { model.open(Route.SessionDetail(session.id)) }.padding(vertical = 12.dp),
-        Arrangement.spacedBy(12.dp),
-        Alignment.CenterVertically,
-    ) {
-        Glyph(if (session.origin == "ai") R.drawable.ic_smart_toy else R.drawable.ic_terminal, tint = palette.textSecondary)
-        Column(Modifier.weight(1f), Arrangement.spacedBy(4.dp)) {
-            Text(session.name, style = Type.bodyMedium)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Status(look(session))
-                if (session.status == "ended") Caption(session.server.name)
-            }
-        }
-        Text(age(now - session.lastActivityAt), style = Type.monoCaption, color = palette.textSecondary)
+    content()
+}
+
+@Composable
+fun SessionRow(model: AppModel, session: Session, detail: String) = Row(
+    Modifier.fillMaxWidth().clickable(role = Role.Button) { model.open(Route.SessionDetail(session.id)) }.padding(vertical = 4.dp),
+    Arrangement.spacedBy(12.dp),
+    Alignment.CenterVertically,
+) {
+    Glyph(if (session.origin == "ai") R.drawable.ic_smart_toy else R.drawable.ic_terminal, tint = palette.textSecondary)
+    Column(Modifier.weight(1f), Arrangement.spacedBy(4.dp)) {
+        Text(session.name, style = Type.bodyMedium)
+        Status(look(session))
     }
+    Text(detail, style = Type.monoCaption, color = palette.textSecondary)
 }
 
 /** Opens a terminal on one of the connected servers. */
 @Composable
-fun OpenTerminal(model: AppModel, connected: Connected, state: LiveState, onClose: () -> Unit) {
+fun OpenTerminal(model: AppModel, connected: Connected, state: LiveState, onClose: () -> Unit) = Sheet("Buka terminal", onClose) {
     val servers = state.servers.values.filter { it.status == "connected" }.sortedBy { it.name }
     var picked by remember { mutableStateOf<String?>(null) }
-    var name by remember { mutableStateOf("") }
+    var folder by remember { mutableStateOf("") }
+    var purpose by remember { mutableStateOf("") }
     val action = rememberAction()
     val server = servers.find { it.id == picked } ?: servers.firstOrNull()
-    AlertDialog(
-        onDismissRequest = { if (!action.busy) onClose() },
-        confirmButton = {
-            Button("Buka terminal", R.drawable.ic_terminal, kind = Kind.PRIMARY, enabled = server != null, busy = action.busy) {
-                action.run { openTerminal(model, connected, server!!.id, name); onClose() }
-            }
-        },
-        dismissButton = { Button("Batal", R.drawable.ic_close, kind = Kind.GHOST, onClick = onClose) },
-        title = { Text("Buka terminal", style = Type.headingL) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (servers.isEmpty()) {
-                    Notice("Belum ada server yang terhubung", Tone.WARNING, text = "Hubungkan server dulu lewat Jentera di komputer.")
-                } else {
-                    for (each in servers) Choice(
-                        R.drawable.ic_dns, each.name, each.description.ifEmpty { "${each.username}@${each.host}" }, each == server, !action.busy,
-                    ) { picked = each.id }
-                    Field("Nama sesi", name, { name = it.take(100) }, hint = "Opsional")
-                }
-                ErrorNotice(action)
-            }
-        },
-        shape = RectangleShape,
-        containerColor = palette.surface,
+    if (server == null) {
+        Notice("Belum ada server yang terhubung", Tone.WARNING, text = "Hubungkan server dulu lewat Jentera di komputer.")
+        return@Sheet
+    }
+    Select("Server", servers, server, { it.name }, server.description.ifEmpty { null }) { picked = it.id }
+    Field(
+        "Folder", folder, { folder = it }, hint = "Kosongkan untuk folder awal",
+        keyboard = KeyboardOptions(KeyboardCapitalization.None, autoCorrectEnabled = false),
     )
+    Field("Tujuan (opsional)", purpose, { purpose = it.take(100) }, hint = "Tampil di daftar sesi", keyboard = KeyboardOptions(KeyboardCapitalization.Sentences))
+    ErrorNotice(action)
+    ButtonRow {
+        Button("Buka terminal", R.drawable.ic_terminal, kind = Kind.PRIMARY, busy = action.busy) {
+            action.run { openTerminal(model, connected, server.id, purpose.trim(), folder.trim()); onClose() }
+        }
+        Button("Batal", R.drawable.ic_close, kind = Kind.GHOST, onClick = onClose)
+    }
 }
 
 suspend fun openTerminal(model: AppModel, connected: Connected, serverId: String, name: String = "", folder: String = "") {
@@ -164,24 +158,23 @@ fun SessionScreen(model: AppModel, connected: Connected, state: LiveState, id: S
     val quick = rememberAction()
     var asking by remember { mutableStateOf<String?>(null) }
     val control = { action: String -> quick.run { connected.live.put(connected.api.control(id, action)); notice = null } }
-    val typing = canType && WindowInsets.isImeVisible
     val clipboard = LocalContext.current.getSystemService(ClipboardManager::class.java)
     // Through the emulator, which marks it as a paste for the program that runs.
     val paste = { clipboard.primaryClip?.getItemAt(0)?.text?.let { terminal.emulator.pasteText(it.toString()) } ?: Unit }
 
     Column(Modifier.fillMaxSize().background(palette.surface).navigationBarsPadding().imePadding()) {
-        DetailBar(session?.name ?: "Sesi", model::back) {
+        DetailBar(session?.name ?: "Sesi", model::back, session?.let { "${it.server.name}, ${connected.workspace.name}" }) {
             if (mayControl && session?.status == "running") {
                 ToolButton(R.drawable.ic_delete, "Akhiri terminal") { asking = "terminate" }
+                if (mine) Button("Lepaskan", R.drawable.ic_lock_open, enabled = !quick.busy) { asking = "release" }
             }
         }
-        if (session != null && !typing) FlowRow(
+        if (session != null && !canType) FlowRow(
             Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
             Arrangement.spacedBy(12.dp),
             Arrangement.spacedBy(8.dp),
         ) {
             Status(look(session))
-            Caption(session.server.name)
             if (session.status != "ended" && holder != null) Holder(if (mine) "Dikendalikan kamu" else "Dikendalikan ${holder.name}", mine)
         }
         missing?.let {
@@ -198,7 +191,8 @@ fun SessionScreen(model: AppModel, connected: Connected, state: LiveState, id: S
         }
         ErrorNotice(quick)
         if (canType) KeyBar(terminal, paste)
-        if (session != null && !typing) Column(
+        // Whoever types needs the room: the keys above do the rest.
+        if (session != null && !canType) Column(
             Modifier.fillMaxWidth().border(1.dp, palette.border).padding(horizontal = 16.dp, vertical = 12.dp),
             Arrangement.spacedBy(8.dp),
         ) {
@@ -215,9 +209,8 @@ fun SessionScreen(model: AppModel, connected: Connected, state: LiveState, id: S
                         }
                     }
                     session.status == "running" && mayControl -> {
-                        if (mine) Button("Lepaskan", R.drawable.ic_lock_open, enabled = !quick.busy) { asking = "release" }
                         // Nobody is interrupted when the terminal is free, so that needs no question.
-                        else Button("Ambil alih", R.drawable.ic_front_hand, kind = Kind.PRIMARY, enabled = !quick.busy) {
+                        if (!mine) Button("Ambil alih", R.drawable.ic_front_hand, kind = Kind.PRIMARY, enabled = !quick.busy) {
                             if (holder == null) control("take") else asking = "take"
                         }
                         Button("Interrupt", R.drawable.ic_stop_circle, enabled = !quick.busy) {
@@ -259,7 +252,7 @@ private fun situation(session: Session, connection: Connection, mayControl: Bool
         if (session.persistent) "Terminal memakai tmux, jadi mungkin masih hidup. Jentera mencoba menyambung lagi."
         else "Server ini tidak punya tmux, jadi terminalnya mungkin ikut berhenti."
     !mayControl -> "Kamu hanya bisa melihat" to "Akunmu tidak punya izin mengendalikan sesi"
-    mine -> "Kamu memegang kendali" to "Menutup layar ini tidak menghentikan terminal"
+    mine -> "Kamu memegang kendali" to ""
     else -> "Kamu sedang mengamati" to "Ketikan kamu belum masuk ke terminal"
 }
 

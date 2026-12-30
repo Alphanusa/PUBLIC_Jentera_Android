@@ -19,8 +19,19 @@ android {
         versionName = "0.1.0"
     }
 
+    // The key of a release stays outside the repository; README.md tells how to set it. Without one,
+    // the debug key of this machine signs, which is enough to try the app.
+    val keystore = providers.gradleProperty("jentera.keystore").orNull
+    if (keystore != null) signingConfigs.create("release") {
+        storeFile = file(keystore)
+        storePassword = providers.gradleProperty("jentera.keystore.password").get()
+        keyAlias = providers.gradleProperty("jentera.key.alias").get()
+        keyPassword = storePassword
+    }
+
     buildTypes {
         release {
+            signingConfig = signingConfigs.getByName(if (keystore != null) "release" else "debug")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
