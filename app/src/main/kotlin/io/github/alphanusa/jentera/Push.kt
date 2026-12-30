@@ -36,18 +36,23 @@ const val EXTRA_ID = "id"
 
 /**
  * Notifications are standard Web Push. The app itself registers at Google's push service with the
- * public key of each Jentera, so no Firebase project is involved. Each workspace is one
+ * public key of each Jentera, so no Firebase project is involved. A phone without Google Play
+ * services can use an app that speaks UnifiedPush instead, such as ntfy. Each workspace is one
  * registration, named by its id.
  */
 object Push {
-    /** False on phones without Google Play services. */
-    fun available(context: Context) = context.packageName in UnifiedPush.getDistributors(context)
+    /** Our own package stands for Google Play services. */
+    private fun distributor(context: Context) =
+        UnifiedPush.getDistributors(context).let { all -> all.find { it == context.packageName } ?: all.firstOrNull() }
+
+    /** False on phones without Google Play services or a UnifiedPush app. */
+    fun available(context: Context) = distributor(context) != null
 
     /** Asks for an address to send to. The answer arrives in [JenteraPush.onNewEndpoint]. */
     suspend fun register(app: JenteraApp, workspace: Workspace) {
-        if (!available(app)) return
+        val distributor = distributor(app) ?: return
         val key = app.api(workspace).pushKey()
-        UnifiedPush.saveDistributor(app, app.packageName)
+        UnifiedPush.saveDistributor(app, distributor)
         try {
             UnifiedPush.register(app, workspace.id, vapid = key)
         } catch (e: UnifiedPush.VapidNotValidException) {

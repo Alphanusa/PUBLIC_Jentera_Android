@@ -136,9 +136,7 @@ fun Page(
 
 @Composable
 fun Results(model: AppModel) = model.notice?.let { notice ->
-    Notice(notice.text, if (notice.failed) Tone.DANGER else Tone.SUCCESS) {
-        Button("Tutup", R.drawable.ic_close, kind = Kind.GHOST) { model.notice = null }
-    }
+    Notice(notice.text, if (notice.failed) Tone.DANGER else Tone.SUCCESS, onClose = { model.notice = null })
 }
 
 @Composable
@@ -188,6 +186,7 @@ private fun TopBar(model: AppModel, connected: Connected, state: LiveState) = Ro
     }
     val waiting = pending(connected, state).size
     if (rememberLost(connected)) Badge("Terputus", Tone.WARNING)
+    else if (state.emergency.stopped) Badge("AI dihentikan", Tone.DANGER)
     else if (waiting > 0) Box(Modifier.clickable(role = Role.Button) { model.open(Route.Approvals) }.padding(vertical = 12.dp)) {
         Badge("$waiting izin menunggu", Tone.WARNING)
     }

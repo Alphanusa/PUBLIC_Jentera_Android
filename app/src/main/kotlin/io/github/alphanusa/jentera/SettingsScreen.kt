@@ -52,7 +52,7 @@ private fun Notifications(model: AppModel, connected: Connected) = Panel {
     var sent by remember { mutableStateOf(false) }
     Heading("Notifikasi")
     if (!remember { Push.available(context) }) {
-        Notice("HP ini tidak bisa menerima notifikasi", Tone.WARNING, text = "Notifikasi butuh Google Play services. Permintaan izin tetap muncul saat aplikasi dibuka.")
+        Notice("HP ini tidak bisa menerima notifikasi", Tone.WARNING, text = "Notifikasi butuh Google Play services, atau aplikasi UnifiedPush seperti ntfy. Permintaan izin tetap muncul saat aplikasi dibuka.")
         return@Panel
     }
     rememberNotificationSwitch(model)?.let { turnOn ->

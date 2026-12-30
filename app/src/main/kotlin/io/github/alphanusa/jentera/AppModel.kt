@@ -125,11 +125,13 @@ class AppModel(application: Application) : AndroidViewModel(application) {
     // Navigation
 
     fun open(route: Route) {
+        notice = null
         if (route is Route.Tab) stack.clear()
         if (stack.lastOrNull() != route) stack += route
     }
 
     fun back() {
+        notice = null
         if (stack.size > 1) stack.removeAt(stack.lastIndex) else open(Route.Tab.DASHBOARD)
     }
 

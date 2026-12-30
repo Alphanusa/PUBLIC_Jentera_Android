@@ -97,14 +97,14 @@ fun ServerScreen(model: AppModel, connected: Connected, state: LiveState, id: St
             Heading("AI di server")
             for ((name, label) in listOf("codex" to "Codex", "claude" to "Claude Code")) {
                 val path = tool(name)
-                Check(path != null, label, path?.let { "Terpasang di $it" } ?: "Belum terpasang")
+                Check(path != null, label, path?.let { "Terpasang di $it" } ?: "Belum terpasang", bad = Tone.WARNING)
             }
         }
         if (readiness.files.isNotEmpty()) Panel {
             Heading("Keamanan file")
             Muted("Semua file ini harus milik root dan tidak bisa diubah AI. Dicek setiap kali Jentera terhubung.")
             for (file in readiness.files) {
-                Check(file.ok, fileNames[file.path] ?: file.path, "${file.path}, ${file.detail}", if (file.ok) "Aman" else "Berubah")
+                Check(file.ok, fileName(file.path), "${file.path}, ${file.detail}", if (file.ok) "Aman" else "Berubah")
             }
         }
         if (server.platform == "linux") Panel {
@@ -117,7 +117,7 @@ fun ServerScreen(model: AppModel, connected: Connected, state: LiveState, id: St
         Panel {
             Heading("Jentera Agent")
             val newer = server.latestAgentVersion?.takeIf { it != server.agentVersion }
-            Check(newer == null && server.agentVersion != null, "Versi ${server.agentVersion ?: "tidak diketahui"}", newer?.let { "Ada versi $it" } ?: "Versi terbaru")
+            Check(newer == null && server.agentVersion != null, "Versi ${server.agentVersion ?: "tidak diketahui"}", newer?.let { "Ada versi $it" } ?: "Versi terbaru", bad = Tone.WARNING)
             if (server.platform == "linux") Check(
                 server.sudo != "held",
                 "Izin sudo",
@@ -133,12 +133,12 @@ fun ServerScreen(model: AppModel, connected: Connected, state: LiveState, id: St
 }
 
 @Composable
-private fun Check(ok: Boolean, title: String, detail: String, badge: String? = null) =
+private fun Check(ok: Boolean, title: String, detail: String, badge: String? = null, bad: Tone = Tone.DANGER) =
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Glyph(if (ok) R.drawable.ic_check_circle else R.drawable.ic_error, 20.dp, if (ok) palette.success else palette.danger)
+        Glyph(if (ok) R.drawable.ic_check_circle else R.drawable.ic_error, 20.dp, (if (ok) Tone.SUCCESS else bad).color())
         Column(Modifier.weight(1f)) {
             Text(title, style = Type.bodyMedium)
             Caption(detail)
         }
-        if (badge != null) Badge(badge, if (ok) Tone.SUCCESS else Tone.DANGER)
+        if (badge != null) Badge(badge, if (ok) Tone.SUCCESS else bad)
     }

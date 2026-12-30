@@ -129,17 +129,30 @@ fun Command(value: String, border: Color = palette.border) = SelectionContainer(
 ) { Text(value, style = Type.monoCode) }
 
 @Composable
-fun Notice(title: String, tone: Tone, modifier: Modifier = Modifier, text: String? = null, action: @Composable (() -> Unit)? = null) = Row(
+fun Notice(
+    title: String,
+    tone: Tone,
+    modifier: Modifier = Modifier,
+    text: String? = null,
+    onClose: (() -> Unit)? = null,
+    action: @Composable (() -> Unit)? = null,
+) = Row(
     modifier.fillMaxWidth().background(palette.subtle(tone.color())).border(1.dp, tone.color()).padding(12.dp)
         .semantics { liveRegion = LiveRegionMode.Polite },
     Arrangement.spacedBy(12.dp),
 ) {
-    Glyph(if (tone == Tone.INFO) R.drawable.ic_info else R.drawable.ic_warning, 20.dp, tone.color())
+    val icon = when (tone) {
+        Tone.SUCCESS -> R.drawable.ic_check_circle
+        Tone.INFO -> R.drawable.ic_info
+        else -> R.drawable.ic_warning
+    }
+    Glyph(icon, 20.dp, tone.color())
     Column(Modifier.weight(1f), Arrangement.spacedBy(4.dp)) {
         Text(title, style = Type.bodyMedium)
         if (text != null) Caption(text)
         action?.invoke()
     }
+    if (onClose != null) Box(Modifier.clickable(role = Role.Button, onClick = onClose)) { Glyph(R.drawable.ic_close, 20.dp, label = "Tutup pesan") }
 }
 
 enum class Kind { PRIMARY, SECONDARY, GHOST, DANGER }

@@ -174,6 +174,9 @@ fun SessionScreen(model: AppModel, connected: Connected, state: LiveState, id: S
             Arrangement.spacedBy(12.dp),
             Arrangement.spacedBy(8.dp),
         ) {
+            if (session.purpose.isNotEmpty() && session.purpose != session.name) {
+                Text(session.purpose, Modifier.fillMaxWidth(), style = Type.bodyMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
+            }
             Status(look(session))
             if (session.status != "ended" && holder != null) Holder(if (mine) "Dikendalikan kamu" else "Dikendalikan ${holder.name}", mine)
         }

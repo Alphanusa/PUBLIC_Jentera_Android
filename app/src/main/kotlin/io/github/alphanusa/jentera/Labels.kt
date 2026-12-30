@@ -110,11 +110,13 @@ val auditActions = mapOf(
     "recording.delete" to "Menghapus rekaman",
 )
 
-/** The files that the server checks, by what they are for. */
-val fileNames = mapOf(
-    "/etc/ssh/jentera/authorized_keys" to "Kunci login",
-    "/etc/ssh/sshd_config.d/00-jentera.conf" to "Pengaturan SSH",
-    "/usr/local/bin/jentera-sudo" to "Program izin sudo",
-    "/etc/sudoers.d/jentera" to "Aturan sudo",
-    "/etc/jentera/izin.pub" to "Kunci pemeriksa izin",
-)
+/** What a file that the server checks is for. */
+fun fileName(path: String) = when {
+    path == "/etc/ssh/jentera/authorized_keys" -> "Kunci login"
+    path == "/etc/ssh/sshd_config.d/00-jentera.conf" -> "Pengaturan SSH"
+    path == "/usr/local/bin/jentera-sudo" -> "Program izin sudo"
+    path == "/etc/sudoers.d/jentera" -> "Aturan sudo"
+    // Several Jenteras can share a server, each with a folder of its own.
+    path.startsWith("/etc/jentera/") && path.endsWith("/izin.pub") -> "Kunci pemeriksa izin"
+    else -> path
+}
