@@ -17,6 +17,16 @@ class TextTest {
     }
 
     @Test
+    fun `a call shows everything it sends, with its own lines`() {
+        assertEquals(
+            listOf("code" to "a();\n    b[U+202E]();", "n" to "2", "di" to "{\"x\":null}"),
+            callArguments("""{"code":"a();\n\tb\u202E();","n":2,"di":{"x":null}}"""),
+        )
+        assertEquals(listOf("Isi" to "[1]"), callArguments("[1]"))
+        assertEquals(emptyList(), callArguments("{}"))
+    }
+
+    @Test
     fun `a request that still works never says zero`() {
         assertEquals("1 detik", countdown(200.milliseconds))
         assertEquals("9 menit 41 detik", countdown(581.seconds))

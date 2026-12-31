@@ -28,6 +28,7 @@ import io.github.alphanusa.jentera.core.Approval
 import io.github.alphanusa.jentera.core.ApprovalRule
 import io.github.alphanusa.jentera.core.LiveState
 import io.github.alphanusa.jentera.core.Ref
+import io.github.alphanusa.jentera.core.callArguments
 import io.github.alphanusa.jentera.core.countdown
 import io.github.alphanusa.jentera.core.revealHidden
 import java.time.ZoneId
@@ -96,9 +97,12 @@ fun AccessPanel(connected: Connected, request: AccessRequest) = Panel(border = p
     val (title, effect) = describe(request)
     val denying = rememberAction(request.id)
     var allowing by remember(request.id) { mutableStateOf(false) }
+    var always by remember(request.id) { mutableStateOf(false) }
+    val pause = request.kind == "mcp_pause"
+    val yes = if (pause) "Lanjutkan" else "Izinkan"
     val answer: suspend (Boolean) -> Unit = { allow ->
         try {
-            connected.api.answerAccess(request.id, allow)
+            connected.api.answerAccess(request.id, allow, always)
         } catch (e: ApiException) {
             // Someone else was faster, or the app is gone. Either way nothing waits here any more.
             if (e.code != "already_decided" && e.status != 404) throw e
@@ -106,17 +110,36 @@ fun AccessPanel(connected: Connected, request: AccessRequest) = Panel(border = p
         connected.live.answered(request)
     }
     Text(title, style = Type.bodyMedium)
-    Caption(listOfNotNull(request.connection.name, request.chat?.let { "chat ${it.name}" }, request.createdAt.local(dateAndTime)).joinToString())
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    val agent = request.session?.takeIf { request.mcp != null }?.let { "agent ${it.name}" }
+    Caption(listOfNotNull(request.connection.name, request.chat?.let { "chat ${it.name}" }, agent, request.createdAt.local(dateAndTime)).joinToString())
+    request.purpose?.let {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Caption("Tujuan menurut AI")
+            Text(listOfNotNull(it, request.step?.let { step -> "langkah $step" }).joinToString(), style = Type.body)
+        }
+    }
+    if (pause) Text(request.reason, style = Type.body)
+    else if (request.kind != "mcp_call" || request.reason.isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Caption("Alasan dari AI, belum tentu benar")
         Text(request.reason.ifEmpty { "AI tidak memberi alasan." }, style = Type.body)
     }
+    for ((name, value) in request.arguments?.let(::callArguments).orEmpty()) Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Caption(name)
+        Command(value)
+    }
     ErrorNotice(denying)
     ButtonRow {
-        Button("Izinkan", R.drawable.ic_check, enabled = !denying.busy) { allowing = true }
-        Button("Tolak", R.drawable.ic_close, busy = denying.busy) { denying.run { answer(false) } }
+        Button(yes, R.drawable.ic_check, enabled = !denying.busy) { always = false; allowing = true }
+        if (request.kind == "mcp_call") Button("Izinkan, jangan tanya lagi", R.drawable.ic_check, enabled = !denying.busy) { always = true; allowing = true }
+        Button(if (pause) "Hentikan" else "Tolak", R.drawable.ic_close, busy = denying.busy) { denying.run { answer(false) } }
     }
-    if (allowing) Confirm("$title?".replaceFirst("Minta ", "Izinkan "), effect, "Izinkan", R.drawable.ic_check, onClose = { allowing = false }) { answer(true) }
+    val question = if (pause) "Lanjutkan AI ini?" else "$title?".replaceFirst("Minta ", "Izinkan ").replaceFirst("Mau memakai", "Izinkan")
+    val result = when {
+        pause -> "AI meneruskan pekerjaannya dari tempat yang sama."
+        always -> "Tool ini tidak ditanyakan lagi, juga untuk pekerjaan lain. Aturannya bisa diubah lewat Jentera di komputer."
+        else -> effect
+    }
+    if (allowing) Confirm(question, result, yes, R.drawable.ic_check, onClose = { allowing = false }) { answer(true) }
 }
 
 private fun describe(request: AccessRequest): Pair<String, String> {
@@ -130,6 +153,9 @@ private fun describe(request: AccessRequest): Pair<String, String> {
         "handover" -> "Minta mengendalikan sesi ${name(request.session)}" to "Kendali pindah ke AI, dan ketikan kamu berhenti masuk ke terminal itu."
         "account" -> "Minta memakai profil AI ${name(request.account)} di ${name(request.server)}" to
             (request.task?.let { "Hanya untuk tugas ${it.name}." } ?: "Hanya untuk satu sesi di ${revealHidden(request.folder ?: "folder kerjanya")}, dalam 24 jam.")
+        "mcp" -> "Minta memakai MCP ${name(request.mcp)}" to "MCP ini ditambahkan ke izin aplikasinya, untuk semua chat di sana. Aturan setiap tool tetap berlaku."
+        "mcp_call" -> "Mau memakai ${revealHidden(request.tool.orEmpty())} di ${name(request.mcp)}" to "Yang dijalankan persis isi yang ditampilkan, satu kali."
+        "mcp_pause" -> "${request.session?.let { "Agent ${it.name}" } ?: "AI di chat ini"} dijeda di ${name(request.mcp)}" to ""
         else -> "Minta akses ${request.kind}" to "Aplikasi ini belum mengenal permintaan seperti ini. Periksa lewat Jentera di komputer."
     }
 }

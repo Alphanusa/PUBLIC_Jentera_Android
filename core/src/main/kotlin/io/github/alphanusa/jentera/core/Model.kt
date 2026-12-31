@@ -275,6 +275,12 @@ data class AccessRequest(
     /** The AI account that it wants to use once, and the task that it is for. */
     val account: Ref? = null,
     val task: Ref? = null,
+    /** The MCP server that it wants to use, and for one call the tool with everything it gets, as JSON. */
+    val mcp: Ref? = null,
+    val tool: String? = null,
+    val arguments: String? = null,
+    val purpose: String? = null,
+    val step: String? = null,
     val reason: String = "",
     val status: String,
     @SerialName("created_at") val createdAt: Instant,
