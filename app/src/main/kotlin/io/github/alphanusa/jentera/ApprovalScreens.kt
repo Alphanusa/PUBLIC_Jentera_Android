@@ -97,12 +97,12 @@ fun AccessPanel(connected: Connected, request: AccessRequest) = Panel(border = p
     val (title, effect) = describe(request)
     val denying = rememberAction(request.id)
     var allowing by remember(request.id) { mutableStateOf(false) }
-    var always by remember(request.id) { mutableStateOf(false) }
+    var forChat by remember(request.id) { mutableStateOf(false) }
     val pause = request.kind == "mcp_pause"
     val yes = if (pause) "Lanjutkan" else "Izinkan"
     val answer: suspend (Boolean) -> Unit = { allow ->
         try {
-            connected.api.answerAccess(request.id, allow, always)
+            connected.api.answerAccess(request.id, allow, forChat)
         } catch (e: ApiException) {
             // Someone else was faster, or the app is gone. Either way nothing waits here any more.
             if (e.code != "already_decided" && e.status != 404) throw e
@@ -129,14 +129,14 @@ fun AccessPanel(connected: Connected, request: AccessRequest) = Panel(border = p
     }
     ErrorNotice(denying)
     ButtonRow {
-        Button(yes, R.drawable.ic_check, enabled = !denying.busy) { always = false; allowing = true }
-        if (request.kind == "mcp_call") Button("Izinkan, jangan tanya lagi", R.drawable.ic_check, enabled = !denying.busy) { always = true; allowing = true }
+        Button(yes, R.drawable.ic_check, enabled = !denying.busy) { forChat = false; allowing = true }
+        if (request.kind == "mcp_call" && request.chat != null) Button("Izinkan selama chat ini", R.drawable.ic_check, enabled = !denying.busy) { forChat = true; allowing = true }
         Button(if (pause) "Hentikan" else "Tolak", R.drawable.ic_close, busy = denying.busy) { denying.run { answer(false) } }
     }
     val question = if (pause) "Lanjutkan AI ini?" else "$title?".replaceFirst("Minta ", "Izinkan ").replaceFirst("Mau memakai", "Izinkan")
     val result = when {
         pause -> "AI meneruskan pekerjaannya dari tempat yang sama."
-        always -> "Tool ini tidak ditanyakan lagi, juga untuk pekerjaan lain. Aturannya bisa diubah lewat Jentera di komputer."
+        forChat -> "Chat ${request.chat?.name} dan semua agent-nya boleh memakai tool ini dengan isi apa pun, tanpa bertanya lagi. Untuk mengakhirinya, ubah aturan tool ini lewat Jentera di komputer."
         else -> effect
     }
     if (allowing) Confirm(question, result, yes, R.drawable.ic_check, onClose = { allowing = false }) { answer(true) }
