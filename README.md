@@ -62,7 +62,7 @@ Cara ini tidak butuh server publik atau `https`. HP tersambung ke laptop lewat U
 4. Di laptop, pasang aplikasi dan teruskan port web dan penyedia login tiruan:
 
    ```bash
-   adb install jentera-0.1.2.apk
+   adb install jentera-0.1.3.apk
    adb reverse tcp:5173 tcp:5173
    adb reverse tcp:9400 tcp:9400
    ```
