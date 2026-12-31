@@ -23,6 +23,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -36,6 +37,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -69,6 +71,13 @@ fun Root(model: AppModel) {
 @Composable
 private fun Inside(model: AppModel, connected: Connected, route: Route) {
     val state by connected.live.state.collectAsState()
+    val context = LocalContext.current
+    val open = state.approvals.values.filter { it.status == "pending" }.map { it.id }.toSet() + state.accessRequests.map { it.id }
+    var before by remember { mutableStateOf(open) }
+    LaunchedEffect(open) {
+        for (id in before - open) forgetRequest(context, connected.workspace, id)
+        before = open
+    }
     when (route) {
         is Route.ApprovalDetail -> ApprovalScreen(model, connected, state, route.id)
         is Route.SessionDetail -> key(route.id) { SessionScreen(model, connected, state, route.id) }

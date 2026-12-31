@@ -70,7 +70,7 @@ fun routeOf(path: String): Route? {
     val url = "https://jentera.invalid$path".toHttpUrlOrNull() ?: return null
     val id = url.pathSegments.getOrNull(1)
     return when (url.pathSegments.first()) {
-        "izin" -> url.queryParameter("id")?.let(Route::ApprovalDetail)
+        "izin" -> url.queryParameter("id")?.let(Route::ApprovalDetail) ?: Route.Menu.APPROVALS
         "sesi" -> id?.let(Route::SessionDetail)
         "tugas" -> id?.let(Route::TaskDetail) ?: Route.Tab.TASKS
         "akun-ai" -> {
