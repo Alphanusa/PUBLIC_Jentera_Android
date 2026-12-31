@@ -134,8 +134,9 @@ class Api(val base: HttpUrl, private val http: OkHttpClient, private val token: 
     suspend fun projects(): List<Project> = get("v1/projects", serializer())
 
     suspend fun accessRequests(): List<AccessRequest> = get("v1/access-requests", serializer())
-    suspend fun answerAccess(id: String, allow: Boolean): AccessRequest =
-        send("POST", "v1/access-requests/$id/${if (allow) "approve" else "deny"}", JsonObject(emptyMap()))
+    /** With [always], the tool of an MCP server is not asked about again. */
+    suspend fun answerAccess(id: String, allow: Boolean, always: Boolean = false): AccessRequest =
+        send("POST", "v1/access-requests/$id/${if (allow) "approve" else "deny"}", buildJsonObject { if (allow && always) put("always", true) })
 
     suspend fun aiAccounts(): List<AiAccount> = get("v1/ai/accounts", serializer())
 

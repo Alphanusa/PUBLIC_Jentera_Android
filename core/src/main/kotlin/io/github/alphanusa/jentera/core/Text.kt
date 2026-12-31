@@ -1,6 +1,9 @@
 package io.github.alphanusa.jentera.core
 
 import kotlin.time.Duration
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 
 /** "9 menit 41 detik", never negative. */
 fun countdown(left: Duration): String {
@@ -39,6 +42,18 @@ fun revealHidden(text: String): String = buildString {
             else -> code < 0x10000 && code.toChar() in INVISIBLE_LETTERS || code in 0xFE00..0xFE0F || code in 0xE0100..0xE01EF
         }
         if (hidden) append("[U+%04X]".format(code)) else appendCodePoint(code)
+    }
+}
+
+/**
+ * What a call sends to a tool, by name. Text keeps its lines, because code in one long JSON
+ * string cannot be read. JSON of another shape is shown as it is.
+ */
+fun callArguments(json: String): List<Pair<String, String>> {
+    val items = runCatching { Json.parseToJsonElement(json) as JsonObject }.getOrNull() ?: return listOf("Isi" to revealHidden(json))
+    return items.map { (name, value) ->
+        val text = if (value is JsonPrimitive && value.isString) value.content else value.toString()
+        revealHidden(name) to text.replace("\t", "    ").lineSequence().joinToString("\n") { revealHidden(it) }
     }
 }
 
