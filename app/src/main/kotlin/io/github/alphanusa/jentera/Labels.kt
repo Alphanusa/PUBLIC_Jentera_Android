@@ -103,6 +103,7 @@ fun waitingFor(task: Task, list: TaskList?): String? = when (task.waitingFor) {
     "paused" -> "Daftar tugas dijeda"
     "stopped" -> "AI sedang dihentikan"
     "access" -> "Izin aplikasi AI berubah, jadi tugas ini tidak boleh jalan"
+    "approval" -> "Menunggu izinmu untuk memakai profil AI ini"
     else -> task.waitingFor
 }
 

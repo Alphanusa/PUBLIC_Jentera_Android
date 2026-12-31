@@ -272,6 +272,9 @@ data class AccessRequest(
     val folder: String? = null,
     val session: Ref? = null,
     @SerialName("task_list") val taskList: Ref? = null,
+    /** The AI account that it wants to use once, and the task that it is for. */
+    val account: Ref? = null,
+    val task: Ref? = null,
     val reason: String = "",
     val status: String,
     @SerialName("created_at") val createdAt: Instant,
