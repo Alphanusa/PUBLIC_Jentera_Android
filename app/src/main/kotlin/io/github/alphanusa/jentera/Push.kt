@@ -23,7 +23,7 @@ import org.unifiedpush.android.connector.data.PushMessage as RawMessage
 
 /** PushKind of the API, with what the user reads. */
 fun pushKinds() = mapOf(
-    "approval" to "AI minta izin sudo",
+    "approval" to "AI minta izin",
     "agent_waiting" to "AI bertanya",
     "agent_failed" to "Tugas AI gagal",
     "ai_login" to "Akun AI perlu login",
@@ -110,11 +110,17 @@ fun createChannels(context: Context) {
     context.getSystemService(NotificationManager::class.java).createNotificationChannels(channels)
 }
 
+private fun tag(workspace: Workspace, type: String, id: String?) = "${workspace.id}/$type/$id"
+
+/** Takes away the notification of a request that was answered. */
+fun forgetRequest(context: Context, workspace: Workspace, id: String) =
+    NotificationManagerCompat.from(context).cancel(tag(workspace, "approval", id), 0)
+
 /** Shows a notification that opens what it is about. It never approves anything by itself. */
 fun notify(context: Context, workspace: Workspace, message: PushMessage) {
     // A phone whose clock is ahead still shows the notification, only without a time limit.
     val left = message.expiresAt?.let { it - Clock.System.now() }?.takeIf { it.isPositive() }
-    val tag = "${workspace.id}/${message.type}/${message.id}"
+    val tag = tag(workspace, message.type, message.id)
     val open = Intent(context, MainActivity::class.java)
         // Makes each intent its own, so one notification does not open the request of another.
         .setAction(tag)
