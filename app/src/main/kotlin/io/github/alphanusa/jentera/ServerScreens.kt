@@ -64,7 +64,7 @@ fun ServerScreen(model: AppModel, connected: Connected, state: LiveState, id: St
     }
     val checking = rememberAction(id)
     val opening = rememberAction(id)
-    PageHead(server.name, "${address(server)}, ${environment(server.environment)}")
+    PageHead(server.name, address(server))
     FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), itemVerticalAlignment = Alignment.CenterVertically) {
         Status(look(server))
         if (server.status == "connected") {

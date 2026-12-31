@@ -13,7 +13,7 @@ fun sessionJson(id: String = "s1", server: String = "a", name: String = "Cek log
 """
 
 fun serverJson(id: String = "a", name: String = "web-1") = """
-    {"id":"$id","name":"$name","host":"10.0.0.2","port":22,"username":"jentera","environment":"staging","tags":[],
+    {"id":"$id","name":"$name","host":"10.0.0.2","port":22,"username":"jentera","tags":[],
      "description":"","platform":"linux","enabled":true,"status":"connected","status_reason":null,"sudo":"active",
      "agent_version":"1.0.0","latest_agent_version":"1.0.0","readiness":{"checked_at":"2026-12-30T10:00:00Z",
      "tools":[{"name":"tmux","path":"/usr/bin/tmux"},{"name":"codex","path":null}],"files":[]}}

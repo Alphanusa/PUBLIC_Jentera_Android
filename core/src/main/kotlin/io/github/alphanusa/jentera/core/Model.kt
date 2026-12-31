@@ -40,7 +40,6 @@ data class Server(
     val host: String,
     val port: Int,
     val username: String,
-    val environment: String,
     val description: String = "",
     val platform: String = "linux",
     val status: String,
