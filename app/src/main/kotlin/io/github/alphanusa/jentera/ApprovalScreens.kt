@@ -128,6 +128,8 @@ private fun describe(request: AccessRequest): Pair<String, String> {
         "session" -> "Minta membuka sesi ${name(request.session)}" to "Hanya sesi itu yang dibuka untuk chat ini."
         "task_list" -> "Minta membuka daftar tugas ${name(request.taskList)}" to "Hanya daftar tugas itu yang dibuka untuk chat ini."
         "handover" -> "Minta mengendalikan sesi ${name(request.session)}" to "Kendali pindah ke AI, dan ketikan kamu berhenti masuk ke terminal itu."
+        "account" -> "Minta memakai profil AI ${name(request.account)} di ${name(request.server)}" to
+            (request.task?.let { "Hanya untuk tugas ${it.name}." } ?: "Hanya untuk satu sesi di ${revealHidden(request.folder ?: "folder kerjanya")}, dalam 24 jam.")
         else -> "Minta akses ${request.kind}" to "Aplikasi ini belum mengenal permintaan seperti ini. Periksa lewat Jentera di komputer."
     }
 }
