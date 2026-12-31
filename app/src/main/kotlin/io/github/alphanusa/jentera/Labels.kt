@@ -13,8 +13,6 @@ import java.time.format.DateTimeFormatter
 
 // The same words as the web app, in src/lib/labels.ts of PUBLIC_Jentera_FE.
 
-fun environment(value: String) = value.replaceFirstChar(Char::uppercase)
-
 fun look(server: Server) = when (server.status) {
     "pending" -> Look("Belum terhubung", Tone.WARNING, R.drawable.ic_hourglass_top)
     "connected" -> Look("Terhubung", Tone.SUCCESS, R.drawable.ic_check_circle)
