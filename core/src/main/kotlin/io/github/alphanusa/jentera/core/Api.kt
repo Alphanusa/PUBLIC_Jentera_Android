@@ -1,12 +1,15 @@
 package io.github.alphanusa.jentera.core
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
@@ -19,7 +22,10 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
 import okhttp3.coroutines.executeAsync
+import okio.Buffer
+import okio.ByteString
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 import kotlin.time.Clock
@@ -29,6 +35,9 @@ import kotlin.time.Instant
 /** The backend answered with an error. [code] is stable, [message] is for the user. */
 class ApiException(val status: Int, val code: String, override val message: String, val data: JsonElement? = null) :
     IOException(message)
+
+/** The phone itself could not read or write something. [message] is for the user. */
+class PhoneException(override val message: String) : IOException(message)
 
 /** Shared by the API and both WebSockets. */
 fun httpClient(): OkHttpClient = OkHttpClient.Builder()
@@ -41,6 +50,7 @@ fun httpClient(): OkHttpClient = OkHttpClient.Builder()
     .build()
 
 private val jsonType = "application/json".toMediaType()
+private val bytesType = "application/octet-stream".toMediaType()
 
 /** One Jentera, as one logged-in user. Without a [token], only the login calls work. */
 class Api(val base: HttpUrl, private val http: OkHttpClient, private val token: String? = null) {
@@ -170,26 +180,127 @@ class Api(val base: HttpUrl, private val http: OkHttpClient, private val token: 
         ListSerializer(serializer<AuditEvent>()),
     )
 
+    // Files of a server
+
+    /** The backend itself waits up to 100 seconds for a server that copies or deletes a large folder. */
+    private val patient by lazy { http.newBuilder().readTimeout(2, TimeUnit.MINUTES).build() }
+
+    /** What is in the folder at [path]. An empty path is the home folder. */
+    suspend fun files(serverId: String, path: String): FileList =
+        get("v1/servers/$serverId/files", serializer(), mapOf("path" to path.ifEmpty { null }))
+
+    /** Files and folders in the folder at [path] and below, by a part of their name. */
+    suspend fun searchFiles(serverId: String, path: String, name: String): FileList =
+        get("v1/servers/$serverId/files/search", serializer(), mapOf("path" to path, "q" to name))
+
+    suspend fun file(serverId: String, path: String): RemoteFile = get("v1/servers/$serverId/files/stat", serializer(), mapOf("path" to path))
+
+    suspend fun makeFolder(serverId: String, path: String): RemoteFile = change(serverId, "mkdir") { put("path", path) }
+
+    suspend fun moveFile(serverId: String, from: String, to: String, overwrite: Boolean = false): RemoteFile = change(serverId, "move") {
+        put("from", from)
+        put("to", to)
+        put("overwrite", overwrite)
+    }
+
+    suspend fun copyFile(serverId: String, from: String, to: String, overwrite: Boolean = false): RemoteFile = change(serverId, "copy") {
+        put("from", from)
+        put("to", to)
+        put("overwrite", overwrite)
+    }
+
+    suspend fun setFileMode(serverId: String, path: String, mode: String): RemoteFile = change(serverId, "chmod") {
+        put("path", path)
+        put("mode", mode)
+    }
+
+    /** A folder goes with everything in it. */
+    suspend fun deleteFile(serverId: String, file: RemoteFile): Unit = change(serverId, "delete") {
+        put("path", file.path)
+        put("recursive", file.type == "directory")
+    }
+
+    private suspend inline fun <reified T> change(serverId: String, action: String, body: JsonObjectBuilder.() -> Unit): T =
+        send("POST", "v1/servers/$serverId/files/$action", buildJsonObject(body), patient)
+
+    private fun content(serverId: String, path: String) = request("v1/servers/$serverId/files/content", mapOf("path" to path)).newBuilder()
+        // Compressed, the answer would not say how large the file is.
+        .header("Accept-Encoding", "identity")
+
+    /** The bytes of a file and their version, or null when there are more than [limit]. */
+    suspend fun readFile(serverId: String, path: String, limit: Long): Pair<ByteArray, String?>? = answer(content(serverId, path).build()) { response ->
+        val source = response.body.source()
+        if (source.request(limit + 1)) null else source.readByteArray() to response.header("ETag")
+    }
+
+    /**
+     * Saves a small file and returns its new version. [replaces] is the version that may be lost,
+     * `*` for any, and null when there must be no such file yet.
+     */
+    suspend fun writeFile(serverId: String, path: String, bytes: ByteArray, replaces: String?): String? {
+        val request = content(serverId, path).put(bytes.toRequestBody(bytesType))
+        if (replaces != null) request.header("If-Match", replaces)
+        return answer(request.build()) { it.header("ETag") }
+    }
+
+    /** Hands the bytes of a file from [start] on to [take], after telling [begin] how large the whole file is. */
+    suspend fun download(serverId: String, path: String, start: Long, begin: (Long) -> Unit, take: (Buffer) -> Unit) {
+        val request = content(serverId, path)
+        if (start > 0) request.header("Range", "bytes=$start-")
+        answer(request.build()) { response ->
+            val source = response.body.source()
+            val length = response.body.contentLength()
+            begin(if (response.code == 206) start + length else length)
+            // A proxy may have left the range out.
+            if (response.code != 206) source.skip(start)
+            val part = Buffer()
+            while (source.read(part, 64 * 1024) >= 0) {
+                currentCoroutineContext().ensureActive()
+                take(part)
+            }
+        }
+    }
+
+    suspend fun startUpload(serverId: String, path: String, size: Long, overwrite: Boolean): RemoteUpload =
+        send("POST", "v1/servers/$serverId/uploads", buildJsonObject {
+            put("path", path)
+            put("size", size)
+            put("overwrite", overwrite)
+        })
+
+    suspend fun upload(id: String): RemoteUpload = get("v1/uploads/$id", serializer())
+
+    suspend fun sendPart(id: String, offset: Long, part: ByteString): RemoteUpload =
+        execute(request("v1/uploads/$id", mapOf("offset" to "$offset")).newBuilder().put(part.toRequestBody(bytesType)).build(), serializer<RemoteUpload>()).data
+
+    suspend fun completeUpload(id: String): RemoteFile = send("POST", "v1/uploads/$id/complete")
+    suspend fun cancelUpload(id: String) = send<Unit>("DELETE", "v1/uploads/$id")
+
     private suspend fun <T> get(path: String, type: KSerializer<T>, query: Map<String, String?> = emptyMap()): T =
         execute(request(path, query), type).data
 
-    internal suspend inline fun <reified T> send(method: String, path: String, body: JsonObject? = null): T {
+    internal suspend inline fun <reified T> send(method: String, path: String, body: JsonObject? = null, http: OkHttpClient = this.http): T {
         val payload = (body?.toString() ?: "").toRequestBody(if (body == null) null else jsonType)
-        return execute(request(path).newBuilder().method(method, payload).build(), serializer<T>()).data
+        return execute(request(path).newBuilder().method(method, payload).build(), serializer<T>(), http).data
     }
 
-    private suspend fun <T> execute(request: Request, type: KSerializer<T>): Envelope<T> = withContext(Dispatchers.IO) {
+    private suspend fun <T> execute(request: Request, type: KSerializer<T>, http: OkHttpClient = this.http): Envelope<T> = answer(request, http) { response ->
+        val text = response.body.string()
+        @Suppress("UNCHECKED_CAST")
+        if (type.descriptor.serialName == "kotlin.Unit") Envelope(Unit as T)
+        else json.decodeFromString(Envelope.serializer(type), text)
+    }
+
+    /** Lets [read] have what the backend answers, or throws what it says is wrong. */
+    private suspend fun <T> answer(request: Request, http: OkHttpClient = this.http, read: suspend (Response) -> T): T = withContext(Dispatchers.IO) {
         http.newCall(request).executeAsync().use { response ->
-            val text = response.body.string()
             response.headers.getInstant("Date")?.let { offset = Instant.fromEpochMilliseconds(it.toEpochMilli()) - Clock.System.now() }
             try {
                 if (!response.isSuccessful) {
-                    val error = json.decodeFromString<ApiError>(text)
+                    val error = json.decodeFromString<ApiError>(response.body.string())
                     throw ApiException(response.code, error.error, error.message, error.data)
                 }
-                @Suppress("UNCHECKED_CAST")
-                if (type.descriptor.serialName == "kotlin.Unit") return@use Envelope(Unit as T)
-                json.decodeFromString(Envelope.serializer(type), text)
+                read(response)
             } catch (_: SerializationException) {
                 throw ApiException(response.code, "not_jentera", "Jawaban dari ${base.host} bukan dari Jentera. Cek alamatnya.")
             }

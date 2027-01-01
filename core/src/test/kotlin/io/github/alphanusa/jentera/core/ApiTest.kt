@@ -57,4 +57,21 @@ class ApiTest {
         api.servers()
         assertTrue(api.now().toString().startsWith("2020-12-30T10:00:0"))
     }
+
+    @Test fun `reads and saves a small file with its version`() = runBlocking {
+        web.enqueue(MockResponse(body = "halo").newBuilder().addHeader("ETag", "\"v1\"").build())
+        val (bytes, version) = web.api().readFile("a", "/srv/a b+c.txt", 10)!!
+        assertEquals("halo" to "\"v1\"", bytes.decodeToString() to version)
+        assertEquals("/srv/a b+c.txt", web.takeRequest().url.queryParameter("path"))
+
+        web.enqueue(ok("null").newBuilder().addHeader("ETag", "\"v2\"").build())
+        assertEquals("\"v2\"", web.api().writeFile("a", "/srv/a", "hai".encodeToByteArray(), version))
+        val saved = web.takeRequest()
+        assertEquals("\"v1\"" to "hai", saved.headers["If-Match"] to saved.body!!.utf8())
+    }
+
+    @Test fun `does not read more of a file than it can show`() = runBlocking {
+        web.enqueue(MockResponse(body = "halo"))
+        assertNull(web.api().readFile("a", "/srv/a", 3))
+    }
 }
