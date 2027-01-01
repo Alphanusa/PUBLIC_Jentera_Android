@@ -111,6 +111,8 @@ data class Approval(
     @SerialName("has_hidden_characters") val hasHiddenCharacters: Boolean,
     val reason: String = "",
     @SerialName("writable_args") val writableArgs: List<String> = emptyList(),
+    /** What is typed in its terminal goes to a root program. */
+    val terminal: Boolean = false,
     @SerialName("can_always_allow") val canAlwaysAllow: Boolean,
     val status: String,
     @SerialName("rule_id") val ruleId: String? = null,
