@@ -47,6 +47,7 @@ sealed interface Route {
     /** The pages under Lainnya. */
     enum class Menu(val label: String, val icon: Int) : Route {
         SERVERS("Server", R.drawable.ic_dns),
+        FILES("File", R.drawable.ic_draft),
         ACCOUNTS("Akun AI", R.drawable.ic_badge),
         APPROVALS("Permintaan izin", R.drawable.ic_shield_person),
         AUDIT("Audit", R.drawable.ic_history),
@@ -57,6 +58,10 @@ sealed interface Route {
     data class SessionDetail(val id: String) : Route
     data class ServerDetail(val id: String) : Route
     data class TaskDetail(val id: String) : Route
+
+    /** A folder. Without a path the home folder, and without a server the first one that is connected. */
+    data class Files(val serverId: String? = null, val path: String = "") : Route
+    data class File(val serverId: String, val path: String) : Route
 
     /** Without an id, the chats that belong to no project. */
     data class ProjectDetail(val id: String?) : Route
@@ -86,6 +91,7 @@ fun routeOf(path: String): Route? {
 class Connected(app: JenteraApp, val workspace: Workspace) {
     val api = app.api(workspace)
     val live = Live(api, LiveSocket(app.http) { api.request("v1/events") }, workspace.me)
+    val desk = Desk(app.scope)
     fun can(permission: String) = workspace.me.can(permission)
 }
 

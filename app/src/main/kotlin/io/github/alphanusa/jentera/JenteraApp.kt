@@ -13,10 +13,12 @@ class JenteraApp : Application() {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     val http by lazy { httpClient() }
     val store by lazy { Store(this) }
+    val transfers by lazy { Transfers(this) }
 
     override fun onCreate() {
         super.onCreate()
         createChannels(this)
+        TransferService.createChannel(this)
     }
 
     fun api(workspace: Workspace) = Api(workspace.address.toHttpUrl(), http, workspace.token)
