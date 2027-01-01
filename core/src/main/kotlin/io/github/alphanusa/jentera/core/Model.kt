@@ -277,6 +277,8 @@ data class AccessRequest(
     /** The MCP server that it wants to use, and for one call the tool with everything it gets, as JSON. */
     val mcp: Ref? = null,
     val tool: String? = null,
+    /** The repo on GitHub that git wants to use, as OWNER/NAME. Then `reason` says where that git is. */
+    val repo: String? = null,
     val arguments: String? = null,
     val purpose: String? = null,
     val step: String? = null,
