@@ -1,10 +1,10 @@
 # Jentera Android
 
-Aplikasi HP untuk [Jentera](https://github.com/Alphanusa/PUBLIC_Jentera_BE): memantau sesi, server, dan tugas AI, menjawab permintaan izin, menerima notifikasi, mengambil alih terminal, mengelola file di server, dan menghentikan semua AI. Ditulis dengan Kotlin dan Jetpack Compose, untuk Android 8.0 ke atas.
+Aplikasi HP untuk [Jentera](https://github.com/Alphanusa/PUBLIC_Jentera_BE): memantau sesi, server, dan tugas AI, menjawab permintaan izin, menerima notifikasi, mengambil alih terminal, mengelola file di server, mengatur skill AI, dan menghentikan semua AI. Ditulis dengan Kotlin dan Jetpack Compose, untuk Android 8.0 ke atas.
 
 Aplikasi ini selalu tersambung ke server Jentera, jadi tidak ada mode lokal. Satu server Jentera dengan satu akun disebut **workspace**. Beberapa workspace bisa dipasang sekaligus, dan datanya tidak pernah dicampur.
 
-Hal berikut dilakukan lewat Jentera di komputer: menambah atau mengubah server dan akun AI, mengatur aplikasi AI yang tersambung, dan mengubah pengaturan konfirmasi sudo.
+Hal berikut dilakukan lewat Jentera di komputer: menambah atau mengubah server dan akun AI, mengatur aplikasi AI yang tersambung, menambah dan menghapus skill, dan mengubah pengaturan konfirmasi sudo.
 
 ## Menyambungkan ke Jentera
 
@@ -36,6 +36,14 @@ Buka **Lainnya**, lalu **File**, atau tombol **File** di halaman server. File di
 - File yang diunduh masuk ke folder Download di HP. Folder belum bisa diunduh sekaligus.
 
 Unggahan dan unduhan tetap jalan saat layar mati atau aplikasi lain dibuka, dengan satu notifikasi. Kalau koneksi putus, prosesnya dicoba lagi selama 10 menit dan dilanjutkan dari bagian terakhir. Android 15 ke atas menghentikan pekerjaan di latar belakang setelah 6 jam sehari. Setelah itu aplikasinya harus tetap terbuka.
+
+## Skill
+
+Buka **Lainnya**, lalu **Skill**. Butuh izin `mcp:manage` dan backend yang sudah mengenal skill.
+
+- Sakelar di setiap skill menonaktifkannya tanpa menghapus. Skill yang nonaktif tidak terlihat oleh AI mana pun.
+- Ketuk skill untuk mengubah kegunaannya, siapa yang mendapatnya, dan isi setiap file teksnya.
+- Usulan dari AI juga muncul di Dashboard dan **Permintaan izin**. Buka dulu untuk melihat baris yang berubah di setiap file, lalu setujui atau tolak. Yang disetujui persis isi yang tampil, walaupun AI mengubah usulannya setelah itu.
 
 ## Membangun
 
@@ -73,7 +81,7 @@ Cara ini tidak butuh server publik atau `https`. HP tersambung ke laptop lewat U
 4. Di laptop, pasang aplikasi dan teruskan port web dan penyedia login tiruan:
 
    ```bash
-   adb install jentera-0.1.4.apk
+   adb install jentera-0.1.5.apk
    adb reverse tcp:5173 tcp:5173
    adb reverse tcp:9400 tcp:9400
    ```

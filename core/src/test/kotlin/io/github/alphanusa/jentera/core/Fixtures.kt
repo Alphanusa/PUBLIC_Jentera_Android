@@ -53,6 +53,14 @@ fun accessJson() = """
      "task_list":null,"reason":"","status":"pending","decided_by":null,"decided_at":null,"created_at":"2026-12-30T10:00:00Z"}
 """
 
+/** With [more] also the files, which a list leaves out. */
+fun skillJson(about: String = "Kode sederhana", proposal: String = "null", more: String = "") = """
+    {"id":"k1","name":"ponytail","about":"$about","needs":"","worker":"chosen","leader":false,"enabled":true,"active":true,"scripts":false,
+     "proposal":$proposal,$more"created_at":"2026-12-30T10:00:00Z","updated_at":"2026-12-30T10:00:00Z"}
+"""
+
+fun skillsJson(skill: String = skillJson()) = """{"skills":[$skill],"roles":{"leader":"Kamu leader.","worker":"Kamu worker."}}"""
+
 fun ok(data: String) = MockResponse(body = """{"message":"ok","data":$data}""")
 
 fun refused(status: Int, body: String) = MockResponse(code = status, body = body)

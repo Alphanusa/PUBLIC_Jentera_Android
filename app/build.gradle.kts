@@ -15,8 +15,8 @@ android {
         // The first version with variable fonts, which the design uses.
         minSdk = 26
         targetSdk = 37
-        versionCode = 5
-        versionName = "0.1.4"
+        versionCode = 6
+        versionName = "0.1.5"
     }
 
     // The key of a release stays outside the repository; README.md tells how to set it. Without one,

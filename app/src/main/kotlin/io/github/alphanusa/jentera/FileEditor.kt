@@ -39,6 +39,7 @@ import io.github.alphanusa.jentera.core.Api
 import io.github.alphanusa.jentera.core.ApiException
 import io.github.alphanusa.jentera.core.LiveState
 import io.github.alphanusa.jentera.core.RemoteFile
+import io.github.alphanusa.jentera.core.SKILL
 import io.github.alphanusa.jentera.core.base
 import io.github.alphanusa.jentera.core.parent
 import io.github.alphanusa.jentera.core.readText
@@ -77,8 +78,8 @@ class Editor(private val api: Api, private val route: Route.File) {
     }
 
     suspend fun load(discard: Boolean = false) {
-        val file = api.file(route.serverId, route.path)
-        val content = if (file.type == "file" && file.size > MAX_TEXT) null else api.readFile(route.serverId, route.path, MAX_TEXT)
+        val file = if (route.serverId.startsWith(SKILL)) null else api.file(route.serverId, route.path)
+        val content = if (file?.type == "file" && file.size > MAX_TEXT) null else api.readFile(route.serverId, route.path, MAX_TEXT)
         this.file = file
         // What the user typed while this was loading stays, and so does the cursor when nothing changed.
         if (!discard && original != null && (dirty || content?.second == version)) return
@@ -121,6 +122,7 @@ fun FileScreen(model: AppModel, connected: Connected, state: LiveState, route: R
     var conflict by remember { mutableStateOf(false) }
     var leaving by remember { mutableStateOf(false) }
     val server = state.servers[route.serverId]
+    val skill = state.skills?.skills?.find { SKILL + it.id == route.serverId }
     val name = revealHidden(base(route.path))
 
     LaunchedEffect(Unit) { if (!editor.dirty) loading.run { editor.load() } }
@@ -133,7 +135,8 @@ fun FileScreen(model: AppModel, connected: Connected, state: LiveState, route: R
     fun save(overwrite: Boolean) = saving.run { conflict = !editor.save(overwrite) }
 
     Column(Modifier.fillMaxSize().background(palette.bg).navigationBarsPadding().imePadding()) {
-        DetailBar(name, back, listOfNotNull(server?.name, revealHidden(parent(route.path))).joinToString()) {
+        val folder = if (route.serverId.startsWith(SKILL)) listOfNotNull("Skill", skill?.name).joinToString(" ") else listOfNotNull(server?.name, revealHidden(parent(route.path))).joinToString()
+        DetailBar(name, back, folder) {
             val file = editor.file
             if (server != null && file != null) {
                 val download = rememberDownloader(model, connected, server)
@@ -148,7 +151,7 @@ fun FileScreen(model: AppModel, connected: Connected, state: LiveState, route: R
             loading.error?.let { Notice(it, Tone.DANGER) { Button("Coba lagi", R.drawable.ic_refresh, kind = Kind.GHOST) { loading.run { editor.load() } } } }
             saving.error?.let { Notice(it, Tone.DANGER, text = "Perubahanmu masih ada di sini.", onClose = { saving.error = null }) }
             editor.blocked?.let { Notice(it, Tone.INFO) }
-            if (loading.busy && editor.file == null) Muted("Memuat file")
+            if (loading.busy && editor.original == null && editor.blocked == null) Muted("Memuat file")
             TransferPanel(model, state, route)
         }
         Column(Modifier.padding(horizontal = 16.dp).padding(top = 12.dp), Arrangement.spacedBy(12.dp)) { notices() }

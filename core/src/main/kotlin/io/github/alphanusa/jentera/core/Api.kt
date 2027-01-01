@@ -11,10 +11,12 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.addJsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.encodeToJsonElement
 import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 import kotlinx.serialization.serializer
 import okhttp3.HttpUrl
@@ -159,6 +161,41 @@ class Api(val base: HttpUrl, private val http: OkHttpClient, private val token: 
     suspend fun aiLogin(id: String): AiLogin = get("v1/ai/logins/$id", serializer())
     suspend fun sendAiCode(id: String, code: String): AiLogin = send("POST", "v1/ai/logins/$id/code", buildJsonObject { put("code", code) })
 
+    // Skills
+
+    /** Null when this Jentera is older than its skills. */
+    suspend fun skills(): SkillList? = try {
+        get("v1/skills", serializer<SkillList>())
+    } catch (e: ApiException) {
+        if (e.status == 404) null else throw e
+    }
+
+    /** With its files. */
+    suspend fun skill(id: String): Skill = get("v1/skills/$id", serializer())
+
+    suspend fun enableSkill(id: String, enabled: Boolean): Skill = send("PUT", "v1/skills/$id/enabled", buildJsonObject { put("enabled", enabled) })
+
+    /** Makes [content] and the fields of [skill] what the skill is. That also answers a proposal, which is gone afterwards. */
+    suspend fun saveSkill(skill: Skill, content: SkillContent): Skill = send("PUT", "v1/skills/${skill.id}", buildJsonObject {
+        put("name", skill.name)
+        put("about", skill.about)
+        put("needs", skill.needs)
+        put("worker", skill.worker)
+        put("leader", skill.leader)
+        putJsonObject("content") {
+            put("text", content.text)
+            putJsonArray("files") {
+                for (file in content.files) addJsonObject {
+                    put("path", file.path)
+                    if (file.data != null) put("data", file.data) else put("text", file.text.orEmpty())
+                }
+            }
+        }
+    })
+
+    /** A skill that was never approved goes with its proposal. */
+    suspend fun rejectSkill(id: String) = send<Unit>("DELETE", "v1/skills/$id/proposal")
+
     suspend fun pushKey(): String = get("v1/push", serializer<PushKey>()).publicKey
 
     suspend fun subscribePush(endpoint: String, p256dh: String, auth: String, name: String, kinds: Set<String>): PushSubscription =
@@ -223,12 +260,16 @@ class Api(val base: HttpUrl, private val http: OkHttpClient, private val token: 
     private suspend inline fun <reified T> change(serverId: String, action: String, body: JsonObjectBuilder.() -> Unit): T =
         send("POST", "v1/servers/$serverId/files/$action", buildJsonObject(body), patient)
 
-    private fun content(serverId: String, path: String) = request("v1/servers/$serverId/files/content", mapOf("path" to path)).newBuilder()
+    /** A file of a server, or of a skill when [owner] starts with [SKILL]. */
+    private fun content(owner: String, path: String) = request(
+        if (owner.startsWith(SKILL)) "v1/skills/${owner.removePrefix(SKILL)}/files/content" else "v1/servers/$owner/files/content",
+        mapOf("path" to path),
+    ).newBuilder()
         // Compressed, the answer would not say how large the file is.
         .header("Accept-Encoding", "identity")
 
     /** The bytes of a file and their version, or null when there are more than [limit]. */
-    suspend fun readFile(serverId: String, path: String, limit: Long): Pair<ByteArray, String?>? = answer(content(serverId, path).build()) { response ->
+    suspend fun readFile(owner: String, path: String, limit: Long): Pair<ByteArray, String?>? = answer(content(owner, path).build()) { response ->
         val source = response.body.source()
         if (source.request(limit + 1)) null else source.readByteArray() to response.header("ETag")
     }
@@ -237,8 +278,8 @@ class Api(val base: HttpUrl, private val http: OkHttpClient, private val token: 
      * Saves a small file and returns its new version. [replaces] is the version that may be lost,
      * `*` for any, and null when there must be no such file yet.
      */
-    suspend fun writeFile(serverId: String, path: String, bytes: ByteArray, replaces: String?): String? {
-        val request = content(serverId, path).put(bytes.toRequestBody(bytesType))
+    suspend fun writeFile(owner: String, path: String, bytes: ByteArray, replaces: String?): String? {
+        val request = content(owner, path).put(bytes.toRequestBody(bytesType))
         if (replaces != null) request.header("If-Match", replaces)
         return answer(request.build()) { it.header("ETag") }
     }

@@ -34,14 +34,14 @@ import io.github.alphanusa.jentera.core.LiveState
 @Composable
 fun DashboardScreen(model: AppModel, connected: Connected, state: LiveState) = Page(model, connected, state) {
     val waiting = pending(connected, state)
-    val count = waiting.size + state.accessRequests.size
+    val count = waiting.size + state.accessRequests.size + state.proposals.size
     val running = state.sessions.values.filter { it.status != "ended" }
     var opening by remember { mutableStateOf(false) }
     var stopping by remember { mutableStateOf(false) }
 
     val mayAnswer = connected.can("sudo:approve")
     PageHead(
-        if (count == 0) "Dashboard" else "$count izin menunggu" + if (mayAnswer || state.accessRequests.isNotEmpty()) " kamu" else "",
+        if (count == 0) "Dashboard" else "$count izin menunggu" + if (mayAnswer || count > waiting.size) " kamu" else "",
         "Di workspace ${connected.workspace.name}",
     )
     EmergencyNotice(model, connected, state)
@@ -57,6 +57,7 @@ fun DashboardScreen(model: AppModel, connected: Connected, state: LiveState) = P
         }
     }
     for (request in state.accessRequests) AccessPanel(connected, request)
+    for (skill in state.proposals) ProposalPanel(model, skill)
     if (connected.can("session:control")) FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Button("Buka terminal", R.drawable.ic_add) { opening = true }
         if (!state.emergency.stopped) Button("Hentikan semua AI", R.drawable.ic_stop_circle, kind = Kind.GHOST) { stopping = true }
