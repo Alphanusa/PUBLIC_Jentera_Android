@@ -43,7 +43,7 @@ Buka **Lainnya**, lalu **Skill**. Butuh izin `mcp:manage` dan backend yang sudah
 
 - Sakelar di setiap skill menonaktifkannya tanpa menghapus. Skill yang nonaktif tidak terlihat oleh AI mana pun.
 - Ketuk skill untuk mengubah kegunaannya, siapa yang mendapatnya, dan isi setiap file teksnya.
-- Usulan dari AI juga muncul di Dashboard dan **Permintaan izin**. Buka dulu untuk melihat baris yang berubah di setiap file, lalu setujui atau tolak. Yang disetujui persis isi yang tampil, walaupun AI mengubah usulannya setelah itu.
+- Usulan dari leader atau worker juga muncul di Dashboard dan **Permintaan izin**. Buka dulu untuk melihat baris yang berubah di setiap file, lalu setujui atau tolak. Yang disetujui persis isi yang tampil, walaupun AI mengubah usulannya setelah itu.
 
 ## Membangun
 
@@ -81,7 +81,7 @@ Cara ini tidak butuh server publik atau `https`. HP tersambung ke laptop lewat U
 4. Di laptop, pasang aplikasi dan teruskan port web dan penyedia login tiruan:
 
    ```bash
-   adb install jentera-0.1.5.apk
+   adb install jentera-0.1.6.apk
    adb reverse tcp:5173 tcp:5173
    adb reverse tcp:9400 tcp:9400
    ```

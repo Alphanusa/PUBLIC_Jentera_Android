@@ -38,6 +38,7 @@ import io.github.alphanusa.jentera.core.PhoneException
 import io.github.alphanusa.jentera.core.SKILL
 import io.github.alphanusa.jentera.core.Skill
 import io.github.alphanusa.jentera.core.SkillFile
+import io.github.alphanusa.jentera.core.SkillProposal
 import io.github.alphanusa.jentera.core.changesOf
 import io.github.alphanusa.jentera.core.diffLines
 import io.github.alphanusa.jentera.core.revealHidden
@@ -101,16 +102,18 @@ private fun Enabled(connected: Connected, skill: Skill, onChanged: () -> Unit = 
 }
 
 private fun origin(skill: Skill) = skill.proposal?.let { wanted ->
-    listOfNotNull(wanted.app.name, wanted.chat.name.takeIf { it.isNotEmpty() }?.let { "chat $it" }, wanted.createdAt.local(dateAndTime)).joinToString()
+    listOfNotNull(wanted.agent?.let { "Worker ${it.session.name} (${provider(it.provider)})" }, wanted.app.name, wanted.chat.name.takeIf { it.isNotEmpty() }?.let { "chat $it" }, wanted.createdAt.local(dateAndTime)).joinToString()
 }.orEmpty()
+
+private fun proposer(wanted: SkillProposal) = if (wanted.agent != null) "Worker" else "AI"
 
 /** What an AI wrote is only answered on the page of the skill, where all of it can be read. */
 @Composable
 fun ProposalPanel(model: AppModel, skill: Skill) = Panel(border = palette.warning, onClick = { model.open(Route.SkillDetail(skill.id)) }) {
     val wanted = skill.proposal ?: return@Panel
-    Text(if (skill.active) "AI mau mengubah skill ${skill.name}" else "AI mengusulkan skill baru: ${skill.name}", style = Type.bodyMedium)
+    Text(proposer(wanted) + if (skill.active) " mau mengubah skill ${skill.name}" else " mengusulkan skill baru: ${skill.name}", style = Type.bodyMedium)
     Caption(origin(skill))
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    if (wanted.reason.isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Caption("Alasan dari AI, belum tentu benar")
         Text(revealHidden(wanted.reason), style = Type.body)
     }
@@ -229,10 +232,10 @@ private fun Proposal(skill: Skill, onRead: (FileChange) -> Unit) {
     val wanted = skill.proposal ?: return
     val changes = remember(skill) { changesOf(skill) }
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Heading(if (skill.active) "AI mau mengubah skill ini" else "AI mengusulkan skill baru")
+        Heading(proposer(wanted) + if (skill.active) " mau mengubah skill ini" else " mengusulkan skill baru")
         Caption(origin(skill))
     }
-    Fact("Alasan dari AI, belum tentu benar", wanted.reason)
+    if (wanted.reason.isNotEmpty()) Fact("Alasan dari AI, belum tentu benar", wanted.reason)
     if (wanted.scripts) Notice(
         "Skill ini berisi script", Tone.WARNING,
         text = "Baca dulu isinya. Setelah disetujui, worker bisa menjalankannya di servermu sebagai user biasa.",
