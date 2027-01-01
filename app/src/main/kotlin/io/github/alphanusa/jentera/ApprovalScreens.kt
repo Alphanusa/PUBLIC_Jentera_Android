@@ -119,6 +119,10 @@ fun AccessPanel(connected: Connected, request: AccessRequest) = Panel(border = p
         }
     }
     if (pause) Text(request.reason, style = Type.body)
+    else if (request.kind == "repo") Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Caption("Yang meminta")
+        Text(request.reason, style = Type.body)
+    }
     else if (request.kind != "mcp_call" || request.reason.isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Caption("Alasan dari AI, belum tentu benar")
         Text(request.reason.ifEmpty { "AI tidak memberi alasan." }, style = Type.body)
@@ -154,6 +158,8 @@ private fun describe(request: AccessRequest): Pair<String, String> {
         "account" -> "Minta memakai profil AI ${name(request.account)} di ${name(request.server)}" to
             (request.task?.let { "Hanya untuk tugas ${it.name}." } ?: "Hanya untuk satu sesi di ${revealHidden(request.folder ?: "folder kerjanya")}, dalam 24 jam.")
         "mcp" -> "Minta memakai MCP ${name(request.mcp)}" to "MCP ini ditambahkan ke izin aplikasinya, untuk semua chat di sana. Aturan setiap tool tetap berlaku."
+        "repo" -> "Minta membuka repo ${revealHidden(request.repo.orEmpty())}" to
+            "Git di sana sedang menunggu jawabanmu. Repo ini ditambahkan ke izin aplikasinya, untuk semua chat di sana."
         "mcp_call" -> "Mau memakai ${revealHidden(request.tool.orEmpty())} di ${name(request.mcp)}" to "Yang dijalankan persis isi yang ditampilkan, satu kali."
         "mcp_pause" -> "${request.session?.let { "Agent ${it.name}" } ?: "AI di chat ini"} dijeda di ${name(request.mcp)}" to ""
         else -> "Minta akses ${request.kind}" to "Aplikasi ini belum mengenal permintaan seperti ini. Periksa lewat Jentera di komputer."
