@@ -219,6 +219,13 @@ val auditActions = mapOf(
     "git.connect" to "Menghubungkan GitHub",
     "git.disconnect" to "Memutus GitHub",
     "git.token" to "Membuka repo GitHub",
+    "skill.create" to "Menambah skill",
+    "skill.update" to "Mengubah skill",
+    "skill.delete" to "Menghapus skill",
+    "skill.enable" to "Mengaktifkan skill",
+    "skill.disable" to "Menonaktifkan skill",
+    "skill.propose" to "Mengusulkan skill",
+    "skill.reject" to "Menolak usulan skill",
     "ai_account.create" to "Menambah akun AI",
     "ai_account.update" to "Mengubah akun AI",
     "ai_account.delete" to "Menghapus akun AI",
@@ -227,6 +234,13 @@ val auditActions = mapOf(
     "ai_account.logout" to "Logout akun AI",
     "ai_account.key_install" to "Memasang API key",
     "ai_account.key_remove" to "Menghapus API key",
+)
+
+/** Which worker gets a skill, with what that means. */
+val skillWorkers = mapOf(
+    "chosen" to ("Leader yang memilih" to "Worker hanya mendapatnya kalau tugasnya membutuhkannya. Paling hemat konteks."),
+    "always" to ("Selalu dipakai" to "Setiap worker membacanya sebelum mulai. Cocok untuk skill yang pendek."),
+    "never" to ("Tidak untuk worker" to "Misalnya skill yang hanya untuk leader."),
 )
 
 /** What a file that the server checks is for. */

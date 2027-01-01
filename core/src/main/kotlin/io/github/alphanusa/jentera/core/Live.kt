@@ -28,9 +28,14 @@ data class LiveState(
     val accessRequests: List<AccessRequest> = emptyList(),
     val projects: List<Project> = emptyList(),
     val aiAccounts: Map<String, AiAccount> = emptyMap(),
+    /** Null when this Jentera has no skills yet, or the user may not see them. */
+    val skills: SkillList? = null,
     val loaded: Boolean = false,
     val failure: String? = null,
-)
+) {
+    /** The skills that an AI wants to add or change. */
+    val proposals get() = skills?.skills.orEmpty().filter { it.proposal != null }
+}
 
 /**
  * Servers, sessions, requests, and tasks of one Jentera, kept current by its events.
@@ -50,6 +55,7 @@ class Live(private val api: Api, val socket: LiveSocket, private val me: Me) {
     /** These events only say that something changed, because the rest differs per user. */
     private val projectsChanged = Channel<Unit>(Channel.CONFLATED)
     private val accessChanged = Channel<Unit>(Channel.CONFLATED)
+    private val skillsChanged = Channel<Unit>(Channel.CONFLATED)
 
     /** Runs until the login ends or loses its permissions. */
     suspend fun run(): Ended = coroutineScope {
@@ -69,6 +75,9 @@ class Live(private val api: Api, val socket: LiveSocket, private val me: Me) {
         }
         launch {
             for (change in accessChanged) refresh { val fresh = api.accessRequests(); current.update { it.copy(accessRequests = fresh) } }
+        }
+        launch {
+            for (change in skillsChanged) refresh { loadSkills() }
         }
         ended.await().also { coroutineContext.cancelChildren() }
     }
@@ -93,6 +102,12 @@ class Live(private val api: Api, val socket: LiveSocket, private val me: Me) {
     fun answered(request: AccessRequest) =
         current.update { state -> state.copy(accessRequests = state.accessRequests.filter { it.id != request.id }) }
 
+    /** Also for after a change of this user, because the event about it may not arrive. */
+    suspend fun loadSkills() {
+        val fresh = api.skills()
+        current.update { it.copy(skills = fresh) }
+    }
+
     /** What fails here comes again with the reload after a reconnect. */
     private suspend fun refresh(load: suspend () -> Unit) = try {
         load()
@@ -113,6 +128,7 @@ class Live(private val api: Api, val socket: LiveSocket, private val me: Me) {
             }
             "project.updated" -> projectsChanged.trySend(Unit)
             "access_request.updated" -> accessChanged.trySend(Unit)
+            "skill.updated" -> skillsChanged.trySend(Unit)
             "server.deleted" -> {
                 val id = json.decodeFromJsonElement<Deleted>(event.data).id
                 current.update { s ->
@@ -154,6 +170,7 @@ class Live(private val api: Api, val socket: LiveSocket, private val me: Me) {
         val projects = async { if (sees) api.projects() else emptyList() }
         val accounts = async { if (sees) api.aiAccounts() else emptyList() }
         val access = async { if (me.can("mcp:manage")) api.accessRequests() else emptyList() }
+        val skills = async { if (me.can("mcp:manage")) api.skills() else null }
         LiveState(
             servers = servers.await().associateBy { it.id },
             sessions = (active.await() + ended.await()).associateBy { it.id },
@@ -163,6 +180,7 @@ class Live(private val api: Api, val socket: LiveSocket, private val me: Me) {
             accessRequests = access.await(),
             projects = projects.await(),
             aiAccounts = accounts.await().associateBy { it.id },
+            skills = skills.await(),
             loaded = true,
         )
     }

@@ -222,6 +222,8 @@ data class Task(
     val check: TaskCheck? = null,
     val usage: AiUsage? = null,
     val position: Int = 0,
+    /** The names of the skills that the leader chose for it. */
+    val skills: List<String> = emptyList(),
     @SerialName("started_at") val startedAt: Instant? = null,
     @SerialName("ended_at") val endedAt: Instant? = null,
 ) {

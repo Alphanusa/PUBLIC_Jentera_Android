@@ -72,7 +72,8 @@ fun Root(model: AppModel) {
 private fun Inside(model: AppModel, connected: Connected, route: Route) {
     val state by connected.live.state.collectAsState()
     val context = LocalContext.current
-    val open = state.approvals.values.filter { it.status == "pending" }.map { it.id }.toSet() + state.accessRequests.map { it.id }
+    val open = state.approvals.values.filter { it.status == "pending" }.map { it.id }.toSet() +
+        state.accessRequests.map { it.id } + state.proposals.map { it.id }
     var before by remember { mutableStateOf(open) }
     LaunchedEffect(open) {
         for (id in before - open) forgetRequest(context, connected.workspace, id)
@@ -83,6 +84,7 @@ private fun Inside(model: AppModel, connected: Connected, route: Route) {
         is Route.SessionDetail -> key(route.id) { SessionScreen(model, connected, state, route.id) }
         is Route.TaskDetail -> TaskScreen(model, connected, state, route.id)
         is Route.File -> key(route) { FileScreen(model, connected, state, route) }
+        is Route.SkillDetail -> key(route.id) { SkillScreen(model, connected, state, route.id) }
         is Route.AiLogin -> AiLoginScreen(model, connected, state, route.accountId, route.serverId)
         Route.Licenses -> LicensesScreen(model)
         else -> Column(Modifier.fillMaxSize()) {
@@ -97,6 +99,7 @@ private fun Inside(model: AppModel, connected: Connected, route: Route) {
                     Route.Menu.SERVERS -> ServersScreen(model, connected, state)
                     Route.Menu.FILES -> FilesScreen(model, connected, state, Route.Files())
                     Route.Menu.ACCOUNTS -> AiAccountsScreen(model, connected, state)
+                    Route.Menu.SKILLS -> SkillsScreen(model, connected, state)
                     Route.Menu.APPROVALS -> ApprovalsScreen(model, connected, state)
                     Route.Menu.AUDIT -> AuditScreen(model, connected, state)
                     Route.Menu.SETTINGS -> SettingsScreen(model, connected, state)
@@ -300,9 +303,9 @@ fun rememberNow(connected: Connected): Instant {
 
 fun isPending(approval: Approval, now: Instant) = approval.status == "pending" && approval.expiresAt > now
 
-/** How many requests wait for an answer: for sudo, and from AIs that want to reach more. */
+/** How many requests wait for an answer: for sudo, and from AIs that want to reach more or change a skill. */
 @Composable
-fun waiting(connected: Connected, state: LiveState) = pending(connected, state).size + state.accessRequests.size
+fun waiting(connected: Connected, state: LiveState) = pending(connected, state).size + state.accessRequests.size + state.proposals.size
 
 @Composable
 fun pending(connected: Connected, state: LiveState): List<Approval> {

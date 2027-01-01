@@ -48,13 +48,14 @@ fun Instant.local(format: DateTimeFormatter): String = format.withZone(ZoneId.sy
 fun ApprovalsScreen(model: AppModel, connected: Connected, state: LiveState) = Page(model, connected, state) {
     val now = rememberNow(connected)
     val me = connected.workspace.me
-    val waiting = state.approvals.values.count { isPending(it, now) } + state.accessRequests.size
+    val waiting = state.approvals.values.count { isPending(it, now) } + state.accessRequests.size + state.proposals.size
     PageHead("Permintaan izin", if (waiting > 0) "$waiting menunggu jawaban, dari semua server" else "Tidak ada yang menunggu")
     if (!connected.can("session:read")) {
         Notice("Akunmu tidak punya izin melihat permintaan", Tone.WARNING, text = "Izin yang dibutuhkan: session:read.")
         return@Page
     }
     for (request in state.accessRequests) AccessPanel(connected, request)
+    for (skill in state.proposals) ProposalPanel(model, skill)
     // Answered requests stay in their place. Removing them would move the next one under a finger
     // that is already on its way.
     for (approval in state.approvals.values) {
@@ -85,7 +86,7 @@ fun ApprovalsScreen(model: AppModel, connected: Connected, state: LiveState) = P
         Status(outcome(approval, me))
         Caption("${approval.server.name}, ${approval.createdAt.local(dateAndTime)}")
     }
-    if (state.loaded && state.approvals.isEmpty() && state.accessRequests.isEmpty() && earlier.isEmpty()) {
+    if (state.loaded && state.approvals.isEmpty() && state.accessRequests.isEmpty() && state.proposals.isEmpty() && earlier.isEmpty()) {
         Empty(R.drawable.ic_check_circle, "Belum ada permintaan", "Permintaan sudo, dan permintaan akses dari AI, muncul di sini.")
     }
     Rules(connected)

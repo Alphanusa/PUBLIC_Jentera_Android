@@ -154,6 +154,7 @@ fun TaskScreen(model: AppModel, connected: Connected, state: LiveState, id: Stri
                     Meta("Lama", lasted((task.endedAt ?: rememberNow(connected)) - start))
                     Meta("Token", tokens(task.usage))
                 }
+                if (task.skills.isNotEmpty()) Meta("Skill", task.skills.joinToString())
                 if (task.attempt > 1) Meta("Percobaan", "${task.attempt}")
             }
             Part("Instruksi untuk AI", task.instructions.ifEmpty { task.instructionsFile?.let { "Ada di file $it" }.orEmpty() })

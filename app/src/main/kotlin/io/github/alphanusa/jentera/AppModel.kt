@@ -15,6 +15,7 @@ import io.github.alphanusa.jentera.core.Ended
 import io.github.alphanusa.jentera.core.Live
 import io.github.alphanusa.jentera.core.LiveSocket
 import io.github.alphanusa.jentera.core.LoginAttempt
+import io.github.alphanusa.jentera.core.SKILL
 import io.github.alphanusa.jentera.core.confirmationErrors
 import io.github.alphanusa.jentera.core.finishConfirmation
 import io.github.alphanusa.jentera.core.finishLogin
@@ -49,6 +50,7 @@ sealed interface Route {
         SERVERS("Server", R.drawable.ic_dns),
         FILES("File", R.drawable.ic_draft),
         ACCOUNTS("Akun AI", R.drawable.ic_badge),
+        SKILLS("Skill", R.drawable.ic_menu_book),
         APPROVALS("Permintaan izin", R.drawable.ic_shield_person),
         AUDIT("Audit", R.drawable.ic_history),
         SETTINGS("Pengaturan", R.drawable.ic_settings),
@@ -61,7 +63,10 @@ sealed interface Route {
 
     /** A folder. Without a path the home folder, and without a server the first one that is connected. */
     data class Files(val serverId: String? = null, val path: String = "") : Route
+
+    /** A file as text, of a server or of a skill: then [serverId] is [SKILL] and the id of that. */
     data class File(val serverId: String, val path: String) : Route
+    data class SkillDetail(val id: String) : Route
 
     /** Without an id, the chats that belong to no project. */
     data class ProjectDetail(val id: String?) : Route
@@ -78,6 +83,7 @@ fun routeOf(path: String): Route? {
         "izin" -> url.queryParameter("id")?.let(Route::ApprovalDetail) ?: Route.Menu.APPROVALS
         "sesi" -> id?.let(Route::SessionDetail)
         "tugas" -> id?.let(Route::TaskDetail) ?: Route.Tab.TASKS
+        "skill" -> id?.let(Route::SkillDetail) ?: Route.Menu.SKILLS
         "akun-ai" -> {
             val account = url.queryParameter("account")
             val server = url.queryParameter("server")
