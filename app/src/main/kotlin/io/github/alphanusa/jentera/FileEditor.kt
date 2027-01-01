@@ -149,7 +149,7 @@ fun FileScreen(model: AppModel, connected: Connected, state: LiveState, route: R
             saving.error?.let { Notice(it, Tone.DANGER, text = "Perubahanmu masih ada di sini.", onClose = { saving.error = null }) }
             editor.blocked?.let { Notice(it, Tone.INFO) }
             if (loading.busy && editor.file == null) Muted("Memuat file")
-            TransferPanel(model, state)
+            TransferPanel(model, state, route)
         }
         Column(Modifier.padding(horizontal = 16.dp).padding(top = 12.dp), Arrangement.spacedBy(12.dp)) { notices() }
         if (editor.original != null) key(editor.blocked) { TextArea(editor, "Isi $name", Modifier.weight(1f).fillMaxWidth()) }

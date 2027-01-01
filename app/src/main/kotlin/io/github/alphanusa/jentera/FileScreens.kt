@@ -293,7 +293,13 @@ private fun FolderScreen(model: AppModel, connected: Connected, state: LiveState
                         picker()
                         if (here.isNotEmpty()) Crumbs(here) { model.open(Route.Files(server.id, it)) }
                         if (view.list != null) FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Button("Unggah", R.drawable.ic_upload, kind = Kind.PRIMARY) { upload.launch(arrayOf("*/*")) }
+                            Button("Unggah", R.drawable.ic_upload, kind = Kind.PRIMARY) {
+                                try {
+                                    upload.launch(arrayOf("*/*"))
+                                } catch (_: ActivityNotFoundException) {
+                                    model.notice = Outcome("HP ini tidak punya aplikasi untuk memilih file.", failed = true)
+                                }
+                            }
                             Button("Baru", R.drawable.ic_add, onClick = ::showNew)
                             Button("Terminal", R.drawable.ic_terminal, kind = Kind.GHOST, busy = opening.busy) {
                                 opening.run { openTerminal(model, connected, server.id, folder = here) }
@@ -538,11 +544,11 @@ fun rememberDownloader(model: AppModel, connected: Connected, server: Server): (
     }
 }
 
-/** What is on its way in this workspace, and what came of it. */
+/** What is on its way in this workspace, or only to and from one file, and what came of it. */
 @Composable
-fun TransferPanel(model: AppModel, state: LiveState) {
+fun TransferPanel(model: AppModel, state: LiveState, only: Route.File? = null) {
     val transfers = model.app.transfers
-    val all = transfers.items.filter { it.server.id in state.servers }.map { transfer ->
+    val all = transfers.items.filter { it.server.id in state.servers && (only == null || only == Route.File(it.server.id, it.path)) }.map { transfer ->
         transfer to key(transfer) { transfer.progress.collectAsState().value }
     }
     if (all.isEmpty()) return
