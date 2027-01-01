@@ -15,7 +15,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
 private const val PROPOSAL = """{"about":"Tanpa pustaka baru","needs":"Node.js 22","worker":"always","scripts":true,"reason":"Diminta dua kali",
-    "chat":{"id":"h1","name":"Booking"},"app":{"id":"c1","name":"ChatGPT"},"created_at":"2026-12-30T10:00:00Z"}"""
+    "chat":{"id":"h1","name":"Booking"},"app":{"id":"c1","name":"ChatGPT"},
+    "agent":{"provider":"codex","session":{"id":"s1","name":"Rilis"},"task":null},"created_at":"2026-12-30T10:00:00Z"}"""
 
 class SkillTest {
     private val web = MockWebServer()
@@ -40,6 +41,7 @@ class SkillTest {
 
         web.enqueue(ok(skillJson()))
         val wanted = skill.proposal!!
+        assertEquals("Rilis", wanted.agent?.session?.name)
         web.api().saveSkill(skill.copy(about = wanted.about, needs = wanted.needs, worker = wanted.worker), skill.proposed!!)
         val sent = web.takeRequest()
         assertEquals("PUT /v1/skills/k1", "${sent.method} ${sent.target}")

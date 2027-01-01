@@ -49,8 +49,13 @@ data class SkillProposal(
     val reason: String = "",
     val chat: Ref,
     val app: Ref,
+    /** The worker that proposed it. Null when the leading chat did. */
+    val agent: SkillAgent? = null,
     @SerialName("created_at") val createdAt: Instant,
 )
+
+@Serializable
+data class SkillAgent(val provider: String, val session: Ref, val task: Ref? = null)
 
 @Serializable
 data class SkillContent(val text: String, val files: List<SkillFile> = emptyList()) {
