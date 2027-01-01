@@ -303,7 +303,7 @@ fun ApprovalScreen(model: AppModel, connected: Connected, state: LiveState, id: 
 
 private fun mismatched(approval: Approval) = approval.session != null && approval.sessionCheck == "mismatch"
 
-private fun suspicious(approval: Approval) = mismatched(approval) || approval.hasHiddenCharacters || approval.writableArgs.isNotEmpty()
+private fun suspicious(approval: Approval) = mismatched(approval) || approval.hasHiddenCharacters || approval.writableArgs.isNotEmpty() || approval.terminal
 
 @Composable
 private fun Warnings(approval: Approval) {
@@ -316,6 +316,12 @@ private fun Warnings(approval: Approval) {
         "Command ini berisi karakter tersembunyi",
         Tone.DANGER,
         text = "Karakternya ditulis sebagai kode di command. Tolak kalau kamu tidak tahu alasannya.",
+    )
+    if (approval.terminal) Notice(
+        "Yang diketik di terminalnya ikut berjalan sebagai root",
+        Tone.WARNING,
+        text = "Kamu mengizinkan command ini beserta semua ketikan sampai programnya selesai, termasuk ketikan AI. " +
+            "Kalau programnya bisa membuka shell, itu sama dengan akses root penuh.",
     )
     if (approval.writableArgs.isNotEmpty()) Notice(
         "AI bisa mengubah isi ${approval.writableArgs.joinToString()}",
