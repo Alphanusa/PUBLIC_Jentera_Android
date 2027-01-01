@@ -40,9 +40,12 @@ fun ServersScreen(model: AppModel, connected: Connected, state: LiveState) = Pag
             Status(look(server))
         }
         if (connected.can("session:control") && server.status == "connected") {
-            Button("Buka terminal", R.drawable.ic_terminal, enabled = !opening.busy || openingId == server.id, busy = opening.busy && openingId == server.id) {
-                openingId = server.id
-                opening.run { openTerminal(model, connected, server.id) }
+            ButtonRow {
+                Button("Buka terminal", R.drawable.ic_terminal, enabled = !opening.busy || openingId == server.id, busy = opening.busy && openingId == server.id) {
+                    openingId = server.id
+                    opening.run { openTerminal(model, connected, server.id) }
+                }
+                Button("File", R.drawable.ic_draft) { model.open(Route.Files(server.id)) }
             }
         }
     }
@@ -71,8 +74,11 @@ fun ServerScreen(model: AppModel, connected: Connected, state: LiveState, id: St
             Button("Cek ulang", R.drawable.ic_refresh, kind = Kind.GHOST, busy = checking.busy) {
                 checking.run { connected.live.put(connected.api.checkServer(id)) }
             }
-            if (connected.can("session:control")) Button("Buka terminal", R.drawable.ic_terminal, kind = Kind.PRIMARY, busy = opening.busy) {
-                opening.run { openTerminal(model, connected, id) }
+            if (connected.can("session:control")) {
+                Button("Buka terminal", R.drawable.ic_terminal, kind = Kind.PRIMARY, busy = opening.busy) {
+                    opening.run { openTerminal(model, connected, id) }
+                }
+                Button("File", R.drawable.ic_draft) { model.open(Route.Files(id)) }
             }
         }
     }

@@ -170,6 +170,7 @@ class Live(private val api: Api, val socket: LiveSocket, private val me: Me) {
 
 fun messageOf(error: Throwable): String = when (error) {
     is ApiException -> error.message
+    is PhoneException -> error.message
     is IOException -> "Jentera tidak bisa dihubungi. Cek internet atau VPN."
     else -> throw error
 }

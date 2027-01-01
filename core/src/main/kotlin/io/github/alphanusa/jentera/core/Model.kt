@@ -334,3 +334,29 @@ data class AiLogin(
     val failed get() = status in setOf("failed", "expired", "cancelled")
     val over get() = failed || status == "succeeded"
 }
+
+// Files
+
+@Serializable
+data class RemoteFile(
+    val name: String,
+    val path: String,
+    val type: String,
+    val size: Long,
+    val mode: String,
+    @SerialName("modified_at") val modifiedAt: Instant,
+    /** Where a symlink leads, and what is there: null when nothing is. */
+    val target: String? = null,
+    @SerialName("target_type") val targetType: String? = null,
+) {
+    val isFolder get() = type == "directory" || targetType == "directory"
+    val isFile get() = type == "file" || targetType == "file"
+}
+
+/** What a folder holds, or what a search found. [path] has its symlinks resolved. */
+@Serializable
+data class FileList(val path: String, val entries: List<RemoteFile>, val truncated: Boolean = false)
+
+/** An upload that the backend is receiving. */
+@Serializable
+data class RemoteUpload(val id: String, val size: Long, val received: Long, @SerialName("chunk_size") val chunkSize: Long)

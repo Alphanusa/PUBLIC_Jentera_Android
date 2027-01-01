@@ -1,10 +1,10 @@
 # Jentera Android
 
-Aplikasi HP untuk [Jentera](https://github.com/Alphanusa/PUBLIC_Jentera_BE): memantau sesi, server, dan tugas AI, menjawab permintaan izin, menerima notifikasi, mengambil alih terminal, dan menghentikan semua AI. Ditulis dengan Kotlin dan Jetpack Compose, untuk Android 8.0 ke atas.
+Aplikasi HP untuk [Jentera](https://github.com/Alphanusa/PUBLIC_Jentera_BE): memantau sesi, server, dan tugas AI, menjawab permintaan izin, menerima notifikasi, mengambil alih terminal, mengelola file di server, dan menghentikan semua AI. Ditulis dengan Kotlin dan Jetpack Compose, untuk Android 8.0 ke atas.
 
 Aplikasi ini selalu tersambung ke server Jentera, jadi tidak ada mode lokal. Satu server Jentera dengan satu akun disebut **workspace**. Beberapa workspace bisa dipasang sekaligus, dan datanya tidak pernah dicampur.
 
-Hal berikut dilakukan lewat Jentera di komputer: menambah atau mengubah server dan akun AI, mengatur aplikasi AI yang tersambung, mengirim file, dan mengubah pengaturan konfirmasi sudo.
+Hal berikut dilakukan lewat Jentera di komputer: menambah atau mengubah server dan akun AI, mengatur aplikasi AI yang tersambung, dan mengubah pengaturan konfirmasi sudo.
 
 ## Menyambungkan ke Jentera
 
@@ -25,6 +25,17 @@ Notifikasi memakai Web Push standar dengan kunci VAPID milik backend. Tidak ada 
 | Tanpa keduanya | Tidak ada notifikasi. Permintaan izin tetap muncul saat aplikasi dibuka |
 
 Backend harus bisa membuka koneksi keluar ke `fcm.googleapis.com` atau ke server UnifiedPush itu. Isi notifikasi terenkripsi sampai ke HP dan tidak pernah memuat command.
+
+## File
+
+Buka **Lainnya**, lalu **File**, atau tombol **File** di halaman server. File dibuka lewat SFTP milik backend, sebagai user yang dipakai Jentera di server itu, dan butuh izin `session:control`.
+
+- Ketuk folder untuk masuk, dan ketuk file untuk melihat atau mengeditnya. Yang bisa diedit adalah teks UTF-8 sampai 128 KB.
+- Tekan lama untuk memilih beberapa file, lalu unduh, pindahkan, salin, atau hapus sekaligus.
+- **Pindahkan** dan **Salin** bekerja seperti di pengelola file: buka folder tujuannya, lalu ketuk **Taruh di sini**.
+- File yang diunduh masuk ke folder Download di HP. Folder belum bisa diunduh sekaligus.
+
+Unggahan dan unduhan tetap jalan saat layar mati atau aplikasi lain dibuka, dengan satu notifikasi. Kalau koneksi putus, prosesnya dicoba lagi selama 10 menit dan dilanjutkan dari bagian terakhir. Android 15 ke atas menghentikan pekerjaan di latar belakang setelah 6 jam sehari. Setelah itu aplikasinya harus tetap terbuka.
 
 ## Membangun
 
@@ -62,7 +73,7 @@ Cara ini tidak butuh server publik atau `https`. HP tersambung ke laptop lewat U
 4. Di laptop, pasang aplikasi dan teruskan port web dan penyedia login tiruan:
 
    ```bash
-   adb install jentera-0.1.3.apk
+   adb install jentera-0.1.4.apk
    adb reverse tcp:5173 tcp:5173
    adb reverse tcp:9400 tcp:9400
    ```
@@ -83,6 +94,7 @@ Notifikasi butuh langganan push yang alamatnya bisa dibuka backend. Emulator tan
 | `app/.../AppModel.kt` | Workspace yang dibuka, navigasi, dan login |
 | `app/.../Store.kt` | Penyimpanan terenkripsi |
 | `app/.../Push.kt` | Pendaftaran dan tampilan notifikasi |
+| `app/.../Transfers.kt` | Antrean unggahan dan unduhan, dan service yang menjaganya tetap jalan |
 | `app/.../SessionTerminal.kt` | Terminal dan baris tombolnya |
 | `app/.../*Screen*.kt` | Satu file untuk tiap kelompok layar |
 | `app/.../Theme.kt`, `Components.kt`, `Labels.kt` | Token desain, komponen, dan istilah yang sama dengan web |

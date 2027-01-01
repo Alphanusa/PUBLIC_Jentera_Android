@@ -82,6 +82,7 @@ private fun Inside(model: AppModel, connected: Connected, route: Route) {
         is Route.ApprovalDetail -> ApprovalScreen(model, connected, state, route.id)
         is Route.SessionDetail -> key(route.id) { SessionScreen(model, connected, state, route.id) }
         is Route.TaskDetail -> TaskScreen(model, connected, state, route.id)
+        is Route.File -> key(route) { FileScreen(model, connected, state, route) }
         is Route.AiLogin -> AiLoginScreen(model, connected, state, route.accountId, route.serverId)
         Route.Licenses -> LicensesScreen(model)
         else -> Column(Modifier.fillMaxSize()) {
@@ -94,12 +95,14 @@ private fun Inside(model: AppModel, connected: Connected, route: Route) {
                     Route.Tab.PROJECTS -> ProjectsScreen(model, connected, state)
                     Route.Tab.MORE -> MoreScreen(model, connected, state)
                     Route.Menu.SERVERS -> ServersScreen(model, connected, state)
+                    Route.Menu.FILES -> FilesScreen(model, connected, state, Route.Files())
                     Route.Menu.ACCOUNTS -> AiAccountsScreen(model, connected, state)
                     Route.Menu.APPROVALS -> ApprovalsScreen(model, connected, state)
                     Route.Menu.AUDIT -> AuditScreen(model, connected, state)
                     Route.Menu.SETTINGS -> SettingsScreen(model, connected, state)
                     is Route.ProjectDetail -> ProjectScreen(model, connected, state, route.id)
                     is Route.ServerDetail -> ServerScreen(model, connected, state, route.id)
+                    is Route.Files -> key(route) { FilesScreen(model, connected, state, route) }
                     else -> Unit
                 }
             }
@@ -253,7 +256,7 @@ private fun BottomBar(model: AppModel, route: Route) = Row(
     val tab = when (route) {
         is Route.Tab -> route
         is Route.ProjectDetail -> Route.Tab.PROJECTS
-        is Route.Menu, is Route.ServerDetail -> Route.Tab.MORE
+        is Route.Menu, is Route.ServerDetail, is Route.Files -> Route.Tab.MORE
         else -> Route.Tab.DASHBOARD
     }
     for (each in Route.Tab.entries) {
