@@ -167,6 +167,7 @@ fun SessionScreen(model: AppModel, connected: Connected, state: LiveState, id: S
     // Chats work in this session, so releasing it hands it back to them.
     val forAi = session?.origin == "ai"
     val agent = session?.agent?.takeIf { session.status == "running" }
+    val results = session?.agent?.results.orEmpty()
     val canType = connection == Connection.OPEN && session?.status == "running" && mine && mayControl
     LaunchedEffect(canType) { terminal.allowTyping(canType) }
 
@@ -195,6 +196,7 @@ fun SessionScreen(model: AppModel, connected: Connected, state: LiveState, id: S
             Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
             Arrangement.spacedBy(12.dp),
             Arrangement.spacedBy(8.dp),
+            Alignment.CenterVertically,
         ) {
             if (!wide && session.purpose.isNotEmpty() && session.purpose != session.name) {
                 Text(session.purpose, Modifier.fillMaxWidth(), style = Type.bodyMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
@@ -204,6 +206,8 @@ fun SessionScreen(model: AppModel, connected: Connected, state: LiveState, id: S
                 if (mine) Holder("Dikendalikan kamu", true) else if (other != null) Holder("Dikendalikan $other", false)
             }
             if (agent != null) Caption("${provider(agent.provider)}, ${agent.account.name}")
+            // Also after the session ended, which a notification may be about.
+            if (results.isNotEmpty()) Button("Hasil kerja", R.drawable.ic_checklist) { asking = "results" }
         }
         missing?.let {
             Notice(it, Tone.DANGER, Modifier.padding(16.dp))
@@ -261,6 +265,11 @@ fun SessionScreen(model: AppModel, connected: Connected, state: LiveState, id: S
 
     val close = { asking = null }
     if (session != null) when (asking) {
+        "results" -> Sheet("Hasil kerja", close) {
+            Caption("Menurut laporan AI")
+            WorkResults(model, connected, results, session.server.id, onOpen = close)
+            Button("Tutup", R.drawable.ic_close, kind = Kind.GHOST, onClick = close)
+        }
         "take" -> Confirm(
             "Ambil alih ${session.name}?",
             "Ketikan dari ${other ?: "pemegang sebelumnya"} berhenti masuk ke terminal ini, dan kamu yang mengetik. " +

@@ -9,6 +9,7 @@ import io.github.alphanusa.jentera.core.Server
 import io.github.alphanusa.jentera.core.Session
 import io.github.alphanusa.jentera.core.Task
 import io.github.alphanusa.jentera.core.TaskList
+import io.github.alphanusa.jentera.core.report
 import java.time.format.DateTimeFormatter
 
 // The same words as the web app, in src/lib/labels.ts of PUBLIC_Jentera_FE.
@@ -111,7 +112,7 @@ fun detail(task: Task, list: TaskList): String = when {
     (task.status == "queued" || task.status == "checking") && task.waitingFor != null -> waitingFor(task, list).orEmpty()
     task.status == "waiting_login" -> "Dijeda karena akun AI-nya logout di ${task.server.name}"
     task.error != null -> task.error!!
-    else -> listOf(task.summary, task.criteria, task.instructions).firstOrNull { it.isNotEmpty() }.orEmpty()
+    else -> listOf(task.report, task.criteria, task.instructions).firstOrNull { it.isNotEmpty() }.orEmpty()
 }
 
 fun endedReason(session: Session): String = when (session.endedReason) {
@@ -236,6 +237,9 @@ val auditActions = mapOf(
     "ai_account.key_install" to "Memasang API key",
     "ai_account.key_remove" to "Menghapus API key",
 )
+
+/** What an agent can leave behind. */
+val resultKinds = mapOf("commit" to "Commit", "pr" to "Pull request", "file" to "File", "test" to "Tes")
 
 /** Which worker gets a skill, with what that means. */
 val skillWorkers = mapOf(
