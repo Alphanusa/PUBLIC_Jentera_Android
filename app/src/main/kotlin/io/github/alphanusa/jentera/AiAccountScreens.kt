@@ -2,13 +2,17 @@ package io.github.alphanusa.jentera
 
 import android.content.ClipData
 import android.content.ClipboardManager
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -30,13 +34,19 @@ import androidx.compose.ui.unit.dp
 import io.github.alphanusa.jentera.core.AiAccount
 import io.github.alphanusa.jentera.core.AiAccountServer
 import io.github.alphanusa.jentera.core.AiLogin
+import io.github.alphanusa.jentera.core.Limit
 import io.github.alphanusa.jentera.core.LiveState
+import io.github.alphanusa.jentera.core.age
+import io.github.alphanusa.jentera.core.isOld
+import io.github.alphanusa.jentera.core.limitsAt
 import io.github.alphanusa.jentera.core.messageOf
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.io.IOException
-import kotlin.math.roundToInt
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.Instant
 
 @Composable
 fun AiAccountsScreen(model: AppModel, connected: Connected, state: LiveState) = Page(model, connected, state) {
@@ -45,26 +55,43 @@ fun AiAccountsScreen(model: AppModel, connected: Connected, state: LiveState) = 
         Notice("Akunmu tidak punya izin melihat akun AI", Tone.WARNING, text = "Izin yang dibutuhkan: session:read.")
         return@Page
     }
+    val checking = rememberAction()
+    val check = { wanted: (AiAccount) -> Boolean ->
+        checking.run {
+            coroutineScope {
+                for (account in state.aiAccounts.values.filter(wanted)) launch { connected.live.put(connected.api.checkAiAccount(account.id)) }
+            }
+        }
+    }
+    LaunchedEffect(state.loaded) { if (state.loaded) check { it.isOld(connected.api.now()) } }
     if (!state.loaded) return@Page Muted("Memuat akun AI")
     if (state.aiAccounts.isEmpty()) Empty(
         R.drawable.ic_badge,
         "Belum ada akun AI",
         "Tambahkan akun Codex atau Claude Code lewat Jentera di komputer. Loginnya bisa dari sini.",
-    )
-    for (account in state.aiAccounts.values.sortedBy(::name)) AccountPanel(model, connected, account)
+    ) else Button("Cek status", R.drawable.ic_refresh, busy = checking.busy) { check { true } }
+    ErrorNotice(checking)
+    val now = rememberNow(connected)
+    for (account in state.aiAccounts.values.sortedBy(::name)) AccountPanel(model, connected, account, now)
 }
 
 @Composable
-private fun AccountPanel(model: AppModel, connected: Connected, account: AiAccount) = Panel {
+private fun AccountPanel(model: AppModel, connected: Connected, account: AiAccount, now: Instant) = Panel {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(name(account), style = Type.bodyMedium)
         if (account.email.isNotEmpty()) Caption(account.email)
         Caption("${account.active.size} dari ${account.maxSessions} sesi terpakai")
-        val limits = listOfNotNull(
-            account.limits?.fiveHour?.let { "${it.usedPercent.roundToInt()}% untuk 5 jam" },
-            account.limits?.sevenDay?.let { "${it.usedPercent.roundToInt()}% untuk 7 hari" },
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        val limits = account.limitsAt(now)
+        for (limit in limits) LimitMeter(limit)
+        Caption(
+            when {
+                limits.isNotEmpty() -> "Limit dicek ${age(now - account.limits!!.measuredAt)} lalu"
+                account.kind == "api_key" -> "Tidak ada limit langganan"
+                else -> "Limit belum diketahui"
+            },
         )
-        if (limits.isNotEmpty()) Caption("Limit terpakai: ${limits.joinToString()}")
     }
     for (target in account.servers) Row(
         Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
@@ -78,6 +105,25 @@ private fun AccountPanel(model: AppModel, connected: Connected, account: AiAccou
         ) { model.open(Route.AiLogin(account.id, target.server.id)) }
     }
     if (account.servers.isEmpty()) Caption("Belum dipasang di server.")
+}
+
+@Composable
+private fun LimitMeter(limit: Limit) = Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    val tone = if (limit.high) palette.warning else palette.brand
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("Limit ${limit.label}", Modifier.weight(1f), style = Type.body)
+        Text(
+            limit.used?.let { "$it% terpakai" } ?: "Sudah direset",
+            style = Type.bodyMedium,
+            color = if (limit.high) palette.warning else palette.text,
+        )
+    }
+    limit.used?.let { used ->
+        Box(Modifier.fillMaxWidth().height(6.dp).background(palette.border)) {
+            Box(Modifier.fillMaxWidth(used.coerceIn(0, 100) / 100f).fillMaxHeight().background(tone))
+        }
+    }
+    limit.resetsAt?.let { Caption("Direset ${it.local(dateAndTime)}") }
 }
 
 /** An API key is installed, and a login that came with the machine is left alone. */

@@ -152,6 +152,9 @@ class Api(val base: HttpUrl, private val http: OkHttpClient, private val token: 
 
     suspend fun aiAccounts(): List<AiAccount> = get("v1/ai/accounts", serializer())
 
+    /** Asks the programs on its servers who is logged in and how much of the limits is used. */
+    suspend fun checkAiAccount(id: String): AiAccount = send("POST", "v1/ai/accounts/$id/check", http = patient)
+
     suspend fun startAiLogin(accountId: String, serverId: String, restart: Boolean): AiLogin =
         send("POST", "v1/ai/accounts/$accountId/login", buildJsonObject {
             put("server_id", serverId)
@@ -219,7 +222,7 @@ class Api(val base: HttpUrl, private val http: OkHttpClient, private val token: 
 
     // Files of a server
 
-    /** The backend itself waits up to 100 seconds for a server that copies or deletes a large folder. */
+    /** The backend itself waits up to 100 seconds for a server that copies or deletes a large folder, and a minute for AI accounts. */
     private val patient by lazy { http.newBuilder().readTimeout(2, TimeUnit.MINUTES).build() }
 
     /** What is in the folder at [path]. An empty path is the home folder. */

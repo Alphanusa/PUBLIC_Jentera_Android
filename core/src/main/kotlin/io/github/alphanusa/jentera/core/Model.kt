@@ -97,7 +97,17 @@ data class Control(
 )
 
 @Serializable
-data class AiRun(val server: Ref, val provider: String, val account: Ref, val state: String)
+data class AiRun(
+    val server: Ref,
+    val provider: String,
+    val account: Ref,
+    val state: String,
+    val results: List<AiResult> = emptyList(),
+)
+
+/** One thing that the work of an agent left behind, as the agent itself says: a commit, pull request, file, or test. */
+@Serializable
+data class AiResult(val kind: String, val text: String)
 
 @Serializable
 data class Approval(
@@ -220,6 +230,7 @@ data class Task(
     val session: Ref? = null,
     val summary: String = "",
     val links: List<String> = emptyList(),
+    val results: List<AiResult> = emptyList(),
     val error: String? = null,
     val check: TaskCheck? = null,
     val usage: AiUsage? = null,
@@ -314,16 +325,27 @@ data class AiAccountServer(
     val status: String,
     val email: String? = null,
     @SerialName("expires_at") val expiresAt: Instant? = null,
+    @SerialName("checked_at") val checkedAt: Instant? = null,
 )
 
 @Serializable
 data class AiLimits(
     @SerialName("five_hour") val fiveHour: AiLimit? = null,
     @SerialName("seven_day") val sevenDay: AiLimit? = null,
+    /** Limits that the provider counts for one model only, next to those for all models. */
+    val models: List<ModelLimits> = emptyList(),
+    @SerialName("measured_at") val measuredAt: Instant,
 )
 
 @Serializable
-data class AiLimit(@SerialName("used_percent") val usedPercent: Double)
+data class ModelLimits(
+    val name: String,
+    @SerialName("five_hour") val fiveHour: AiLimit? = null,
+    @SerialName("seven_day") val sevenDay: AiLimit? = null,
+)
+
+@Serializable
+data class AiLimit(@SerialName("used_percent") val usedPercent: Double, @SerialName("resets_at") val resetsAt: Instant? = null)
 
 /** A login that the official program on the server is waiting for. */
 @Serializable

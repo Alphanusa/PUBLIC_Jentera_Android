@@ -37,6 +37,18 @@ Buka **Lainnya**, lalu **File**, atau tombol **File** di halaman server. File di
 
 Unggahan dan unduhan tetap jalan saat layar mati atau aplikasi lain dibuka, dengan satu notifikasi. Kalau koneksi putus, prosesnya dicoba lagi selama 10 menit dan dilanjutkan dari bagian terakhir. Android 15 ke atas menghentikan pekerjaan di latar belakang setelah 6 jam sehari. Setelah itu aplikasinya harus tetap terbuka.
 
+## Limit akun AI
+
+Buka **Lainnya**, lalu **Akun AI**. Setiap akun menampilkan limit 5 jam, 7 hari, dan limit khusus satu model: berapa persen terpakai dan kapan direset. Akun yang terakhir dicek lebih dari 10 menit lalu dicek ulang saat halaman dibuka, dan **Cek status** mengecek semuanya sekarang.
+
+Persentasenya dihitung penyedia akun, termasuk pemakaian di luar Jentera. Akun API key tidak punya limit langganan.
+
+## Hasil kerja agent
+
+Commit, pull request, file, dan hasil tes yang dicatat agent tampil di detail tugas, dan di tombol **Hasil kerja** pada sesinya. Ketuk pull request untuk membukanya di browser, atau file untuk membukanya di aplikasi. Isinya menurut laporan agent sendiri, dan Jentera tidak memeriksanya.
+
+Bagian ini butuh backend yang sudah mencatat hasil kerja, dan tidak tampil kalau agent tidak mencatat apa pun.
+
 ## Skill
 
 Buka **Lainnya**, lalu **Skill**. Butuh izin `mcp:manage` dan backend yang sudah mengenal skill.
@@ -81,7 +93,7 @@ Cara ini tidak butuh server publik atau `https`. HP tersambung ke laptop lewat U
 4. Di laptop, pasang aplikasi dan teruskan port web dan penyedia login tiruan:
 
    ```bash
-   adb install jentera-0.1.7.apk
+   adb install jentera-0.1.8.apk
    adb reverse tcp:5173 tcp:5173
    adb reverse tcp:9400 tcp:9400
    ```

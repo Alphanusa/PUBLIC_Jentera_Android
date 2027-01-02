@@ -11,8 +11,10 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
@@ -28,11 +30,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import io.github.alphanusa.jentera.core.AiResult
 import io.github.alphanusa.jentera.core.AiUsage
 import io.github.alphanusa.jentera.core.LiveState
 import io.github.alphanusa.jentera.core.Task
 import io.github.alphanusa.jentera.core.TaskList
+import io.github.alphanusa.jentera.core.isWebPage
 import io.github.alphanusa.jentera.core.lasted
+import io.github.alphanusa.jentera.core.report
+import io.github.alphanusa.jentera.core.revealHidden
+import io.github.alphanusa.jentera.core.splitPath
 
 @Composable
 fun TasksScreen(model: AppModel, connected: Connected, state: LiveState) = Page(model, connected, state) {
@@ -46,7 +53,8 @@ fun TasksScreen(model: AppModel, connected: Connected, state: LiveState) = Page(
     }
     if (!state.loaded) return@Page Muted("Memuat tugas")
     if (lists.any { it.over }) Toggle("Tampilkan yang selesai", all) { all = it }
-    val shown = lists.filter { all || !it.over }
+    // The notification that all tasks are done leads here, so the newest list stays when nothing runs.
+    val shown = lists.filter { all || !it.over }.ifEmpty { lists.take(1) }
     for (list in shown) TaskListPanel(model, connected, list)
     if (shown.isEmpty()) Empty(
         R.drawable.ic_checklist,
@@ -140,9 +148,12 @@ fun TaskScreen(model: AppModel, connected: Connected, state: LiveState, id: Stri
                 if (task.retryable) Button("Ulangi", R.drawable.ic_refresh) { asking = "retry" }
                 if (task.cancellable) Button("Batalkan", R.drawable.ic_stop_circle) { asking = "cancel" }
             }
-            Part("Hasil", task.summary)
-            // A link comes from an AI, so only web pages are opened.
-            for (link in task.links.filter { it.startsWith("https://") || it.startsWith("http://") }) Button(
+            Part("Laporan", task.report)
+            if (task.results.isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Caption("Hasil kerja menurut AI")
+                WorkResults(model, connected, task.results, task.server.id)
+            }
+            for (link in task.links.filter { link -> isWebPage(link) && task.results.none { it.text == link } }) Button(
                 link, R.drawable.ic_open_in_new, kind = Kind.GHOST,
             ) { model.browser.value = link }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -227,6 +238,36 @@ private fun Part(title: String, text: String) {
     if (text.isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Caption(title)
         Text(text, style = Type.body)
+    }
+}
+
+/** What an agent says that it left behind. [serverId] is where its files are, and [onOpen] runs before one is opened. */
+@Composable
+fun WorkResults(model: AppModel, connected: Connected, results: List<AiResult>, serverId: String, onOpen: () -> Unit = {}) = Column {
+    for ((kind, text) in results) {
+        val file = if (kind == "file" && connected.can("session:control")) splitPath(text) else null
+        val open: (() -> Unit)? = when {
+            kind == "pr" && isWebPage(text) -> ({ model.browser.value = text })
+            file != null -> ({ onOpen(); model.open(Route.File(serverId, file.first)) })
+            else -> null
+        }
+        Row(
+            (if (open != null) Modifier.clickable(role = Role.Button, onClick = open) else Modifier).fillMaxWidth().heightIn(min = 48.dp).padding(vertical = 8.dp),
+            Arrangement.spacedBy(12.dp),
+            Alignment.CenterVertically,
+        ) {
+            Caption(resultKinds[kind] ?: kind, Modifier.width(84.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    // What a press opens must not look like something else.
+                    if (open == null) text else revealHidden(file?.first ?: text),
+                    style = if (kind == "pr") Type.body else Type.monoData,
+                    color = if (open == null) palette.text else palette.brand,
+                )
+                file?.second?.trim()?.takeIf { it.isNotEmpty() }?.let { Caption(it) }
+            }
+            if (open != null) Glyph(if (kind == "pr") R.drawable.ic_open_in_new else R.drawable.ic_chevron_right, tint = palette.brand)
+        }
     }
 }
 
