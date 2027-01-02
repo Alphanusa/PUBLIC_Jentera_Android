@@ -91,7 +91,7 @@ fun look(task: Task) = when (task.status) {
     else -> Look(task.status, Tone.NEUTRAL, R.drawable.ic_info)
 }
 
-/** Why a queued task has not started. */
+/** Why a queued task has not started, or its check. */
 fun waitingFor(task: Task, list: TaskList?): String? = when (task.waitingFor) {
     null -> null
     "tasks" -> list?.tasks.orEmpty().filter { it.id in task.dependsOn && it.status != "done" }.joinToString { it.title }
@@ -103,12 +103,13 @@ fun waitingFor(task: Task, list: TaskList?): String? = when (task.waitingFor) {
     "stopped" -> "AI sedang dihentikan"
     "access" -> "Izin aplikasi AI berubah, jadi tugas ini tidak boleh jalan"
     "approval" -> "Menunggu izinmu untuk memakai profil AI ini"
+    "heavy" -> "Menunggu giliran, karena pekerjaan berat lain sedang berjalan di server ini"
     else -> task.waitingFor
 }
 
 /** One line under the title: why it waits, what went wrong, or what came out of it. */
 fun detail(task: Task, list: TaskList): String = when {
-    task.status == "queued" && task.waitingFor != null -> waitingFor(task, list).orEmpty()
+    (task.status == "queued" || task.status == "checking") && task.waitingFor != null -> waitingFor(task, list).orEmpty()
     task.status == "waiting_login" -> "Dijeda karena akun AI-nya logout di ${task.server.name}"
     task.error != null -> task.error!!
     else -> listOf(task.report, task.criteria, task.instructions).firstOrNull { it.isNotEmpty() }.orEmpty()
