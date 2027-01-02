@@ -25,9 +25,9 @@ import org.unifiedpush.android.connector.data.PushMessage as RawMessage
 fun pushKinds() = mapOf(
     "approval" to "AI minta izin",
     "agent_waiting" to "AI bertanya",
-    "agent_failed" to "Tugas AI gagal",
+    "agent_failed" to "AI gagal",
     "ai_login" to "Akun AI perlu login",
-    "agent_done" to "Tugas AI selesai",
+    "agent_done" to "AI selesai bekerja",
 )
 
 const val EXTRA_WORKSPACE = "workspace"
